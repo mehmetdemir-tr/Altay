@@ -1,0 +1,83 @@
+dahilet "vfs.h"
+
+vfs_dugum_t* vfs_kok = BOS;
+
+bosluk vfs_baslat(vfs_dugum_t* kok_dugum) basla
+    vfs_kok = kok_dugum;
+bitir
+
+boyut vfs_oku(vfs_dugum_t* dugum, boyut konum, boyut okunacak_boyut, uint8_t* tampon) basla
+    eger (dugum != BOS && dugum->oku != BOS) basla
+        don dugum->oku(dugum, konum, okunacak_boyut, tampon);
+    bitir
+    don 0;
+bitir
+
+boyut vfs_yaz(vfs_dugum_t* dugum, boyut konum, boyut yazilacak_boyut, sabit uint8_t* tampon) basla
+    eger (dugum != BOS && dugum->yaz != BOS) basla
+        don dugum->yaz(dugum, konum, yazilacak_boyut, tampon);
+    bitir
+    don 0;
+bitir
+
+bosluk vfs_ac(vfs_dugum_t* dugum) basla
+    eger (dugum != BOS && dugum->ac != BOS) basla
+        dugum->ac(dugum);
+    bitir
+bitir
+
+bosluk vfs_kapat(vfs_dugum_t* dugum) basla
+    eger (dugum != BOS && dugum->kapat != BOS) basla
+        dugum->kapat(dugum);
+    bitir
+bitir
+
+vfs_dugum_t* vfs_dizin_oku(vfs_dugum_t* dugum, uint32_t indeks) basla
+    eger (dugum != BOS && (dugum->bayraklar & VFS_DIZIN) && dugum->dizin_oku != BOS) basla
+        don dugum->dizin_oku(dugum, indeks);
+    bitir
+    don BOS;
+bitir
+
+vfs_dugum_t* vfs_bul(vfs_dugum_t* dugum, sabit karakter* isim) basla
+    eger (dugum != BOS && (dugum->bayraklar & VFS_DIZIN) && dugum->bul != BOS) basla
+        don dugum->bul(dugum, isim);
+    bitir
+    don BOS;
+bitir
+
+vfs_dugum_t* vfs_yol_coz(sabit karakter* yol) basla
+    eger (vfs_kok == BOS || yol == BOS) basla
+        don BOS;
+    bitir
+
+    eger (yol[0] == '/' && yol[1] == '\0') basla
+        don vfs_kok;
+    bitir
+
+    vfs_dugum_t* mevcut = vfs_kok;
+    boyut i = 0;
+
+    eger (yol[0] == '/') basla
+        i = 1;
+    bitir
+
+    karakter parca[128];
+    sirada (yol[i] != '\0' && mevcut != BOS) basla
+        boyut j = 0;
+        sirada (yol[i] != '/' && yol[i] != '\0' && j < 127) basla
+            parca[j++] = yol[i++];
+        bitir
+        parca[j] = '\0';
+
+        eger (yol[i] == '/') basla
+            i++;
+        bitir
+
+        eger (j > 0) basla
+            mevcut = vfs_bul(mevcut, parca);
+        bitir
+    bitir
+
+    don mevcut;
+bitir

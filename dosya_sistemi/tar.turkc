@@ -1,0 +1,184 @@
+dahilet "tar.h"
+dahilet "vga.h"
+
+tanimla MAKS_TAR_DOSYA 64
+
+yapi multiboot_bilgi basla
+    uint32_t bayraklar;
+    uint32_t bellek_alt;
+    uint32_t bellek_ust;
+    uint32_t boot_cihazi;
+    uint32_t komut_satiri;
+    uint32_t modul_sayisi;
+    uint32_t moduller_adresi;
+bitir __attribute__((packed));
+
+yapi multiboot_modul basla
+    uint32_t baslangic;
+    uint32_t bitis;
+    uint32_t metin;
+    uint32_t ayrilmis;
+bitir __attribute__((packed));
+
+yapi tar_baslik basla
+    karakter isim[100];
+    karakter mod[8];
+    karakter uid[8];
+    karakter gid[8];
+    karakter boyut3[12];
+    karakter zaman[12];
+    karakter saglama[8];
+    karakter tip;
+    karakter bag_isim[100];
+    karakter sihirbaz[6];
+    karakter surum[2];
+    karakter sahip_isim[32];
+    karakter grup_isim[32];
+    karakter cihaz_buyuk[8];
+    karakter cihaz_kucuk[8];
+    karakter on_ek[155];
+bitir __attribute__((packed));
+
+statik vfs_dugum_t tar_kok;
+statik vfs_dugum_t tar_dugumler[MAKS_TAR_DOSYA];
+statik uint32_t toplam_dosya = 0;
+
+statik boyut sekizlik_cevir(sabit karakter* str) basla
+    boyut sonuc = 0;
+    icin (tamsayi i = 0; i < 11 && str[i] >= '0' && str[i] <= '7'; i++) basla
+        sonuc = sonuc * 8 + (str[i] - '0');
+    bitir
+    don sonuc;
+bitir
+
+statik bosluk metin_kopyala(karakter* hedef, sabit karakter* kaynak, boyut maks) basla
+    boyut i = 0;
+    sirada (i < maks - 1 && kaynak[i] != '\0') basla
+        hedef[i] = kaynak[i];
+        i++;
+    bitir
+    hedef[i] = '\0';
+bitir
+
+statik tamsayi metin_karsilastir(sabit karakter* s1, sabit karakter* s2) basla
+    sirada (*s1 && (*s1 == *s2)) basla
+        s1++;
+        s2++;
+    bitir
+    don *(sabit imzasiz karakter*)s1 - *(sabit imzasiz karakter*)s2;
+bitir
+
+statik boyut tar_oku(vfs_dugum_t* dugum, boyut konum, boyut okunacak_boyut, uint8_t* tampon) basla
+    eger (dugum == BOS || dugum->ozel_veri == BOS || tampon == BOS) basla
+        don 0;
+    bitir
+    eger (konum >= dugum->boyut) basla
+        don 0;
+    bitir
+    eger (konum + okunacak_boyut > dugum->boyut) basla
+        okunacak_boyut = dugum->boyut - konum;
+    bitir
+
+    sabit uint8_t* kaynak = (sabit uint8_t*)dugum->ozel_veri + konum;
+    icin (boyut i = 0; i < okunacak_boyut; i++) basla
+        tampon[i] = kaynak[i];
+    bitir
+    don okunacak_boyut;
+bitir
+
+statik vfs_dugum_t* tar_dizin_oku(vfs_dugum_t* dugum, uint32_t indeks) basla
+    eger (dugum != &tar_kok || indeks >= toplam_dosya) basla
+        don BOS;
+    bitir
+    don &tar_dugumler[indeks];
+bitir
+
+statik vfs_dugum_t* tar_bul(vfs_dugum_t* dugum, sabit karakter* isim) basla
+    eger (dugum != &tar_kok || isim == BOS) basla
+        don BOS;
+    bitir
+    icin (uint32_t i = 0; i < toplam_dosya; i++) basla
+        eger (metin_karsilastir(tar_dugumler[i].isim, isim) == 0) basla
+            don &tar_dugumler[i];
+        bitir
+    bitir
+    don BOS;
+bitir
+
+
+    
+vfs_dugum_t* tar_baslat(uint64_t multiboot_bilgi_adresi) basla
+    yapi multiboot_bilgi* mb = (yapi multiboot_bilgi*)multiboot_bilgi_adresi;
+    eger (multiboot_bilgi_adresi == 0) basla
+        yazdirk("[ HATA ] Multiboot adresi 0!\n", 0x0C);
+        don BOS;
+    bitir
+
+    uint32_t bayraklar = *(uint32_t*)multiboot_bilgi_adresi;
+    uint32_t modul_sayisi = *(uint32_t*)(multiboot_bilgi_adresi + 20);
+    uint32_t moduller_adresi = *(uint32_t*)(multiboot_bilgi_adresi + 24);
+
+    eger (!(bayraklar & (1 << 3))) basla
+        yazdirk("[ HATA ] Multiboot bayraklar bit 3 kapali!\n", 0x0C);
+        don BOS;
+    bitir
+
+    eger (modul_sayisi == 0) basla
+        yazdirk("[ HATA ] GRUB hic modul yuklememis!\n", 0x0C);
+        don BOS;
+    bitir
+
+    uint64_t adres = *(uint32_t*)(uint64_t)moduller_adresi;
+    uint64_t bitis = *(uint32_t*)((uint64_t)moduller_adresi + 4);
+
+    metin_kopyala(tar_kok.isim, "/", 128);
+    tar_kok.bayraklar = VFS_DIZIN;
+    tar_kok.inode = 0;
+    tar_kok.boyut = 0;
+    tar_kok.ozel_veri = BOS;
+    tar_kok.oku = BOS;
+    tar_kok.yaz = BOS;
+    tar_kok.ac = BOS;
+    tar_kok.kapat = BOS;
+    tar_kok.dizin_oku = tar_dizin_oku;
+    tar_kok.bul = tar_bul;
+    tar_kok.bagli_dugum = BOS;
+
+    toplam_dosya = 0;
+
+    sirada (adres < bitis && toplam_dosya < MAKS_TAR_DOSYA) basla
+        yapi tar_baslik* baslik = (yapi tar_baslik*)adres;
+        eger (baslik->isim[0] == '\0') basla
+            kir;
+        bitir
+
+        boyut dosya_boyutu = sekizlik_cevir(baslik->boyut3);
+
+        sabit karakter* temiz_isim = baslik->isim;
+        eger (temiz_isim[0] == '.' && temiz_isim[1] == '/') basla
+            temiz_isim += 2;
+        bitir
+
+        eger (temiz_isim[0] != '\0' && baslik->tip != '5') basla
+            vfs_dugum_t* dugum = &tar_dugumler[toplam_dosya];
+            metin_kopyala(dugum->isim, temiz_isim, 128);
+            dugum->bayraklar = VFS_DOSYA;
+            dugum->inode = toplam_dosya + 1;
+            dugum->boyut = dosya_boyutu;
+            dugum->ozel_veri = (bosluk*)(adres + 512);
+            dugum->oku = tar_oku;
+            dugum->yaz = BOS;
+            dugum->ac = BOS;
+            dugum->kapat = BOS;
+            dugum->dizin_oku = BOS;
+            dugum->bul = BOS;
+            dugum->bagli_dugum = BOS;
+
+            toplam_dosya++;
+        bitir
+
+        adres += 512 + ((dosya_boyutu + 511) & ~511);
+    bitir
+
+    don &tar_kok;
+bitir
