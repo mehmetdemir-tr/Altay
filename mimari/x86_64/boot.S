@@ -8,7 +8,7 @@ AYARLA FLAGS, ALIGN | MEMINFO
 AYARLA MAGIC, 0x1BADB002
 AYARLA CHECKSUM, -(MAGIC + FLAGS)
 
-HARICI ana_fonksiyon
+HARICI main
 
 BOLUM .multiboot
 HIZA 4
@@ -180,7 +180,7 @@ long_mode_entry:
 
     TASI YIGIN_UC, OFFSET stack_top
 
-    CAGIR ana_fonksiyon
+    CAGIR main
 
     KESMELERI_KAPAT
 1:  ISLEMCIYI_DURDUR
