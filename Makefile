@@ -7,7 +7,6 @@ ASFLAGS = -Iinclude
 BUILD_DIR = build
 ISO_DIR = $(BUILD_DIR)/isofiles
 KERNEL = $(BUILD_DIR)/altay.bin
-INITRD = $(BUILD_DIR)/initrd.tar
 ISO = $(BUILD_DIR)/altay.iso
 
 ASM_SRC = $(wildcard mimari/x86_64/*.S)
@@ -29,11 +28,6 @@ $(BUILD_DIR)/%.o: %.turkc
 $(KERNEL): $(ASM_OBJ) $(TURKC_OBJ) linker.ld
 	$(LD) -n -T linker.ld -o $@ $(ASM_OBJ) $(TURKC_OBJ)
 
-$(INITRD): programlar/merhaba.c
-	mkdir -p $(BUILD_DIR)/programlar
-	$(CC) -ffreestanding -nostdlib -fno-pie -no-pie -mno-red-zone -O0 -c programlar/merhaba.c -o $(BUILD_DIR)/programlar/merhaba.o
-	$(OBJCOPY) -O binary -j .text.entry -j .text $(BUILD_DIR)/programlar/merhaba.o $(BUILD_DIR)/programlar/merhaba.bin
-	tar -cf $(INITRD) -C $(BUILD_DIR)/programlar merhaba.bin
 
 $(ISO): $(KERNEL) $(INITRD)
 	mkdir -p $(ISO_DIR)/boot/grub
