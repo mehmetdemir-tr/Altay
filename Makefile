@@ -36,7 +36,7 @@ $(ISO): $(KERNEL) $(INITRD)
 	echo 'set default=0' >> $(ISO_DIR)/boot/grub/grub.cfg
 	echo 'menuentry "Altay OS" {' >> $(ISO_DIR)/boot/grub/grub.cfg
 	echo '    multiboot /boot/altay.bin' >> $(ISO_DIR)/boot/grub/grub.cfg
-	echo '    module /boot/initrd.tar' >> $(ISO_DIR)/boot/grub/grub.cfg
+#	echo '    module /boot/initrd.tar' >> $(ISO_DIR)/boot/grub/grub.cfg
 	echo '    boot' >> $(ISO_DIR)/boot/grub/grub.cfg
 	echo '}' >> $(ISO_DIR)/boot/grub/grub.cfg
 	grub2-mkrescue -o $(ISO) $(ISO_DIR)
