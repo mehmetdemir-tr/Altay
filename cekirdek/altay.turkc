@@ -1,4 +1,5 @@
 dahilet <stdint.h>
+dahilet "idt.h"
 dahilet "vga.h"
 dahilet "vfs.h"
 dahilet "tar.h"
@@ -7,6 +8,7 @@ turtanimi bosluk (*ProgramGiris)(bosluk);
 
 bosluk ana_fonksiyon(uint64_t multiboot_bilgi_adresi) basla
     ekrani_temizle();
+    idt_baslat();
 
     uint8_t baslik_renk = vga_renk_olustur(RENK_ACIK_YESIL, RENK_SIYAH);
     uint8_t durum_renk  = vga_renk_olustur(RENK_ACIK_TURKUAZ, RENK_SIYAH);
@@ -17,18 +19,18 @@ bosluk ana_fonksiyon(uint64_t multiboot_bilgi_adresi) basla
 
     vfs_dugum_t* kok = tar_baslat(multiboot_bilgi_adresi);
     eger (multiboot_bilgi_adresi == 0) basla
-        yazdirk("[ HATA ] Multiboot adresi 0 geldi!\n", hata_renk);
+        yazdirk("[ COME THE HECK ON ] Multiboot addr is 0!\n", hata_renk);
     bitir
     yoksa eger (kok == BOS) basla
-        yazdirk("[ HATA ] Initrd modulu bulunamadi!\n", hata_renk);
+        yazdirk("[ SHIT ] Initrd module is not found!\n", hata_renk);
     bitir
     yoksa basla
         vfs_baslat(kok);
-        yazdirk("[ TAMAM ] RAMDisk hazir.\n", durum_renk);
+        yazdirk("[ COOL ] RAMDisk is ready.\n", durum_renk);
 
         uint32_t i = 0;
         vfs_dugum_t* dosya;
-        yazdirk("--- Dosya Listesi ---\n", bilgi_renk);
+        yazdirk("--- Files ---\n", bilgi_renk);
         sirada ((dosya = vfs_dizin_oku(vfs_kok, i++)) != BOS) basla
             yazdirk("  -> ", bilgi_renk);
             yazdirk(dosya->isim, bilgi_renk);
@@ -37,12 +39,12 @@ bosluk ana_fonksiyon(uint64_t multiboot_bilgi_adresi) basla
 
         vfs_dugum_t* prog = vfs_yol_coz("/merhaba.bin");
         eger (prog != BOS && prog->ozel_veri != BOS) basla
-            yazdirk("[ TAMAM ] Çalıştırıyoruuz..\n", durum_renk);
+            yazdirk("[ OK ] let him run\n", durum_renk);
             ProgramGiris program = (ProgramGiris)prog->ozel_veri;
             program();
         bitir
         yoksa basla
-            yazdirk("[ HATA ] /merhaba.bin bulunamadi!\n", hata_renk);
+            yazdirk("[ ARE YOU SERIOUS?? ] file not found\n", hata_renk);
         bitir
     bitir
 

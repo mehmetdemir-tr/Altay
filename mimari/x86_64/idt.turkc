@@ -1,0 +1,140 @@
+dahilet "idt.h"
+dahilet "vga.h"
+
+statik yapi idt_girdisi idt[256];
+statik yapi idt_isaretci idtp;
+
+dis bosluk isr0(bosluk);  dis bosluk isr1(bosluk);  dis bosluk isr2(bosluk);  dis bosluk isr3(bosluk);
+dis bosluk isr4(bosluk);  dis bosluk isr5(bosluk);  dis bosluk isr6(bosluk);  dis bosluk isr7(bosluk);
+dis bosluk isr8(bosluk);  dis bosluk isr9(bosluk);  dis bosluk isr10(bosluk); dis bosluk isr11(bosluk);
+dis bosluk isr12(bosluk); dis bosluk isr13(bosluk); dis bosluk isr14(bosluk); dis bosluk isr15(bosluk);
+dis bosluk isr16(bosluk); dis bosluk isr17(bosluk); dis bosluk isr18(bosluk); dis bosluk isr19(bosluk);
+dis bosluk isr20(bosluk); dis bosluk isr21(bosluk); dis bosluk isr22(bosluk); dis bosluk isr23(bosluk);
+dis bosluk isr24(bosluk); dis bosluk isr25(bosluk); dis bosluk isr26(bosluk); dis bosluk isr27(bosluk);
+dis bosluk isr28(bosluk); dis bosluk isr29(bosluk); dis bosluk isr30(bosluk); dis bosluk isr31(bosluk);
+
+statik sabit karakter* istisna_mesajlari[32] = basla
+    "Divide By Zero (#DE)",
+    "Debug (#DB)",
+    "Non-Maskable Interrupt (NMI)",
+    "Breakpoint (#BP)",
+    "Overflow (#OF)",
+    "Bound Range Exceeded (#BR)",
+    "Invalid Opcode (#UD)",
+    "Device Not Available (#NM)",
+    "Double Fault (#DF)",
+    "Coprocessor Segment Overrun",
+    "Invalid TSS (#TS)",
+    "Segment Not Present (#NP)",
+    "Stack-Segment Fault (#SS)",
+    "General Protection Fault (#GP)",
+    "Page Fault (#PF)",
+    "Reserved",
+    "x87 Floating-Point Exception (#MF)",
+    "Alignment Check (#AC)",
+    "Machine Check (#MC)",
+    "SIMD Floating-Point Exception (#XM/#XF)",
+    "Virtualization Exception (#VE)",
+    "Control Protection Exception (#CP)",
+    "Reserved", "Reserved", "Reserved", "Reserved", "Reserved", "Reserved",
+    "Hypervisor Injection Exception (#HV)",
+    "VMM Communication Exception (#VC)",
+    "Security Exception (#SX)",
+    "Reserved"
+bitir;
+
+statik bosluk panik_hex_yaz(uint64_t deger, uint8_t renk) basla
+    sabit karakter* hex = "01234567890ABCDEF";
+    karakter tampon[19];
+    tampon[0] = '0';
+    tampon[1] = 'x';
+    
+    icin (tamsayi i = 15; i >= 0; i--) basla
+        tampon[2 + (15 - i)] = hex[(deger >> (i * 4)) & 0xF];
+    bitir
+    tampon[18] = '\0';
+    yazdirk(tampon, renk);
+bitir
+
+bosluk idt_kapi_ayarla(uint8_t vektor, bosluk* isleyici, uint8_t ozellikler) basla
+    uint64_t adres = (uint64_t)isleyici;
+    idt[vektor].adres_alt  = adres && 0xFFFF;
+    idt[vektor].secici     = 0x08;
+    idt[vektor].ist        = 0;
+    idt[vektor].ozellikler = ozellikler;
+    idt[vektor].adres_orta = (adres >> 16) & 0xFFFF;
+    idt[vektor].adres_ust  = (adres >> 32) & 0xFFFFFFFF;
+    idt[vektor].ayrilmis   = 0;
+
+bitir
+
+bosluk idt_baslat(bosluk) basla
+    idtp.sinir = (buyukluk(yapi idt_girdisi) * 256) - 1;
+    idtp.taban = (uint64_t)&idt;
+
+    bosluk* isr_tablosu[32] = basla
+        isr0,  isr1,  isr2,  isr3,  isr4,  isr5,  isr6,  isr7,
+        isr8,  isr9,  isr10, isr11, isr12, isr13, isr14, isr15,
+        isr16, isr17, isr18, isr19, isr20, isr21, isr22, isr23,
+        isr24, isr25, isr26, isr27, isr28, isr29, isr30, isr31
+    bitir;
+
+    icin (uint8_t i = 0; i < 32; i++) basla
+        idt_kapi_ayarla(i, isr_tablosu[i], 0x8E);
+    bitir
+
+    __asm__ degisken ("lidt %0" : : "m"(idtp));
+
+bitir
+
+bosluk istisna_isleyici(yapi kesme_cercevesi* cerceve) basla
+    uint8_t baslik_renk = vga_renk_olustur(RENK_BEYAZ, RENK_KIRMIZI);
+    uint8_t etiket_renk = vga_renk_olustur(RENK_ACIK_TURKUAZ, RENK_SIYAH);
+    uint8_t deger_renk  = vga_renk_olustur(RENK_BEYAZ, RENK_SIYAH);
+
+    ekrani_temizle();
+    yazdirk("- end [kErNeL pAnIc!] end -\n\n", deger_renk);
+    yazdirk("Fault : ", etiket_renk);
+    
+    eger (cerceve->kesme_no < 32) basla
+        yazdirk(istisna_mesajlari[cerceve->kesme_no], deger_renk);
+    bitir
+    
+    yazdirk("\nERRCODE: ", etiket_renk); panik_hex_yaz(cerceve->hata_kodu, deger_renk);
+    
+    eger (cerceve->kesme_no == 14) basla
+        uint64_t cr2;
+        __asm__ degisken ("mov %%cr2, %0" : "=r"(cr2));
+        yazdirk(" | CR2 (Address): ", etiket_renk); panik_hex_yaz(cr2, deger_renk);
+        
+        yazdirk("RIP: ", etiket_renk); panik_hex_yaz(cerceve->rip, deger_renk);
+        yazdirk("  RSP: ", etiket_renk); panik_hex_yaz(cerceve->rsp, deger_renk);
+        yazdirk("  RFLAGS: ", etiket_renk); panik_hex_yaz(cerceve->rflags, deger_renk);
+
+        yazdirk("\nRAX: ", etiket_renk); panik_hex_yaz(cerceve->rax, deger_renk);
+        yazdirk("  RBX: ", etiket_renk); panik_hex_yaz(cerceve->rbx, deger_renk);
+        yazdirk("  RCX: ", etiket_renk); panik_hex_yaz(cerceve->rcx, deger_renk);
+
+        yazdirk("\nRDX: ", etiket_renk); panik_hex_yaz(cerceve->rdx, deger_renk);
+        yazdirk("  RSI: ", etiket_renk); panik_hex_yaz(cerceve->rsi, deger_renk);
+        yazdirk("  RDI: ", etiket_renk); panik_hex_yaz(cerceve->rdi, deger_renk);
+
+        yazdirk("\nRBP: ", etiket_renk); panik_hex_yaz(cerceve->rbp, deger_renk);
+        yazdirk("  R8 : ", etiket_renk); panik_hex_yaz(cerceve->r8,  deger_renk);
+        yazdirk("  R9 : ", etiket_renk); panik_hex_yaz(cerceve->r9,  deger_renk);
+
+        yazdirk("\nR10: ", etiket_renk); panik_hex_yaz(cerceve->r10, deger_renk);
+        yazdirk("  R11: ", etiket_renk); panik_hex_yaz(cerceve->r11, deger_renk);
+        yazdirk("  R12: ", etiket_renk); panik_hex_yaz(cerceve->r12, deger_renk);
+
+        yazdirk("\nR13: ", etiket_renk); panik_hex_yaz(cerceve->r13, deger_renk);
+        yazdirk("  R14: ", etiket_renk); panik_hex_yaz(cerceve->r14, deger_renk);
+        yazdirk("  R15: ", etiket_renk); panik_hex_yaz(cerceve->r15, deger_renk);
+
+        yazdirk("\n\ndo you got any ibuprofen, i got a headache.", baslik_renk);
+        
+        sirada (1) basla
+            __asm__ degisken ("cli; hlt");
+        bitir
+    bitir
+bitir

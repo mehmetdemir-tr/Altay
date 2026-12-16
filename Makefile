@@ -10,15 +10,15 @@ KERNEL = $(BUILD_DIR)/altay.bin
 INITRD = $(BUILD_DIR)/initrd.tar
 ISO = $(BUILD_DIR)/altay.iso
 
-ASM_SRC = mimari/x86_64/boot.S
-TURKC_SRC = $(wildcard cekirdek/*.turkc suruculer/*.turkc dosya_sistemi/*.turkc)
+ASM_SRC = $(wildcard mimari/x86_64/*.S)
+TURKC_SRC = $(wildcard cekirdek/*.turkc suruculer/*.turkc dosya_sistemi/*.turkc mimari/x86_64/*.turkc)
 
-ASM_OBJ = $(BUILD_DIR)/boot.o
+ASM_OBJ = $(patsubst %.S,$(BUILD_DIR)/%.o,$(ASM_SRC))
 TURKC_OBJ = $(patsubst %.turkc,$(BUILD_DIR)/%.o,$(TURKC_SRC))
 
 all: $(ISO)
 
-$(ASM_OBJ): $(ASM_SRC)
+$(BUILD_DIR)/%.o: %.S
 	mkdir -p $(dir $@)
 	$(CC) $(ASFLAGS) -c $< -o $@
 
@@ -29,11 +29,10 @@ $(BUILD_DIR)/%.o: %.turkc
 $(KERNEL): $(ASM_OBJ) $(TURKC_OBJ) linker.ld
 	$(LD) -n -T linker.ld -o $@ $(ASM_OBJ) $(TURKC_OBJ)
 
-
 $(INITRD): programlar/merhaba.c
 	mkdir -p $(BUILD_DIR)/programlar
 	$(CC) -ffreestanding -nostdlib -fno-pie -no-pie -mno-red-zone -O0 -c programlar/merhaba.c -o $(BUILD_DIR)/programlar/merhaba.o
-	$(LD) -Ttext=0x0 --oformat=binary $(BUILD_DIR)/programlar/merhaba.o -o $(BUILD_DIR)/programlar/merhaba.bin
+	$(OBJCOPY) -O binary -j .text.entry -j .text $(BUILD_DIR)/programlar/merhaba.o $(BUILD_DIR)/programlar/merhaba.bin
 	tar -cf $(INITRD) -C $(BUILD_DIR)/programlar merhaba.bin
 
 $(ISO): $(KERNEL) $(INITRD)

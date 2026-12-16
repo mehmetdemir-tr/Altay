@@ -35,11 +35,11 @@ YER_AYIR 8
 
 BOLUM SABIT_VERI_BOLUMU
 msg_no_multiboot:
-METIN_SONLU "Altay: Multiboot önyükleyicisi tarafından yüklenmedi!!"
+METIN_SONLU "Altay: Multiboot bootloader did not load."
 msg_no_cpuid:
-METIN_SONLU "Altay: CPUID desteği yok!!"
+METIN_SONLU "Altay: No CPUID support."
 msg_no_longmode:
-METIN_SONLU "Altay: 64-bit uzun mod desteği yok!!"
+METIN_SONLU "Altay: There is no 64-bit long mode support."
 
 HIZA 8
 gdt64:
