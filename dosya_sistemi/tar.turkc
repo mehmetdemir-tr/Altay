@@ -110,7 +110,6 @@ bitir
 vfs_dugum_t* tar_baslat(uint64_t multiboot_bilgi_adresi) basla
     yapi multiboot_bilgi* mb = (yapi multiboot_bilgi*)multiboot_bilgi_adresi;
     eger (multiboot_bilgi_adresi == 0) basla
-        yazdirk("[ HATA ] Multiboot adresi 0!\n", 0x0C);
         don BOS;
     bitir
 
@@ -119,12 +118,10 @@ vfs_dugum_t* tar_baslat(uint64_t multiboot_bilgi_adresi) basla
     uint32_t moduller_adresi = *(uint32_t*)(multiboot_bilgi_adresi + 24);
 
     eger (!(bayraklar & (1 << 3))) basla
-        yazdirk("[ HATA ] Multiboot bayraklar bit 3 kapali!\n", 0x0C);
         don BOS;
     bitir
 
     eger (modul_sayisi == 0) basla
-        yazdirk("[ HATA ] GRUB hic modul yuklememis!\n", 0x0C);
         don BOS;
     bitir
 

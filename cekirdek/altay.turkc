@@ -3,6 +3,7 @@ dahilet "idt.h"
 dahilet "vga.h"
 dahilet "vfs.h"
 dahilet "tar.h"
+dahilet "altay_config.h"
 
 turtanimi bosluk (*ProgramGiris)(bosluk);
 
@@ -22,7 +23,7 @@ bosluk ana_fonksiyon(uint64_t multiboot_bilgi_adresi) basla
         yazdirk("[ Whoops ] Multiboot addr is 0!\n", hata_renk);
     bitir
     yoksa eger (kok == BOS) basla
-        yazdirk("[ Uh oh ] Initrd module is not found!\n", hata_renk);
+        yazdirk("Add .tar to GRUB! (/init not found)\n", hata_renk);
     bitir
     yoksa basla
         vfs_baslat(kok);
@@ -37,13 +38,15 @@ bosluk ana_fonksiyon(uint64_t multiboot_bilgi_adresi) basla
             yazdirk("\n", bilgi_renk);
         bitir
 
-        vfs_dugum_t* prog = vfs_yol_coz("");
-         eger (prog != BOS && prog->ozel_veri != BOS) basla
-            ProgramGiris program = (ProgramGiris)prog->ozel_veri;
-         //   program();
-         bitir
+        vfs_dugum_t* init_dosya = vfs_yol_coz(CONFIG_INIT_PATH);
+        eger (init_dosya != BOS && init_dosya->ozel_veri != BOS) basla
+            yazdirk("[ OK ] /init found, running...\n", durum_renk);
+            ProgramGiris init_program = (ProgramGiris)init_dosya->ozel_veri;
+            init_program();
+            yazdirk("[ OK ] /init returned.\n", durum_renk);
+        bitir
         yoksa basla
-            yazdirk("[ Whoops ] file not found\n", hata_renk);
+            yazdirk("[ Uh oh ] /init not found!\n", hata_renk);
         bitir
     bitir
 
