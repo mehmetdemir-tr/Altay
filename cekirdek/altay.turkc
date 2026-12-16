@@ -1,91 +1,50 @@
 dahilet <stdint.h>
-dahilet <stddef.h>
+dahilet "vga.h"
+dahilet "vfs.h"
+dahilet "tar.h"
 
-tanimla VGA_GENISLIK 80
-tanimla VGA_YUKSEKLIK 25
-tanimla VGA_BELLEK_ADRESI 0xB8000
+turtanimi bosluk (*ProgramGiris)(bosluk);
 
-turtanimi imzasiz karakter uint8_t;
-turtanimi imzasiz kisa uint16_t;
-
-secenek VGARenk basla
-    RENK_SIYAH        = 0,
-    RENK_MAVI         = 1,
-    RENK_YESIL        = 2,
-    RENK_TURKUAZ      = 3,
-    RENK_KIRMIZI      = 4,
-    RENK_MOR          = 5,
-    RENK_KAHVERENGI   = 6,
-    RENK_ACIK_GRI     = 7,
-    RENK_KOYU_GRI     = 8,
-    RENK_ACIK_MAVI    = 9,
-    RENK_ACIK_YESIL   = 10,
-    RENK_ACIK_TURKUAZ = 11,
-    RENK_ACIK_KIRMIZI = 12,
-    RENK_BEYAZ        = 15,
-bitir;
-
-statik degisken imzasiz kisa* vga_tampon = (degisken uint16_t*)VGA_BELLEK_ADRESI;
-statik boyut imlec_satir = 0;
-statik boyut imlec_sutun = 0;
-
-statik satirici uint8_t vga_renk_olustur(secenek VGARenk yazi, secenek VGARenk arkaplan) basla
-    don yazi | (arkaplan << 4);
-bitir
-
-statik satirici imzasiz kisa vga_girdi_olustur(imzasiz karakter karkater, uint8_t renk) basla
-    don (uint16_t)karkater | ((uint16_t)renk << 8);
-bitir
-
-bosluk ekrani_temizle(bosluk) basla
-    uint8_t varsayilan_renk = vga_renk_olustur(RENK_ACIK_GRI, RENK_SIYAH);
-    icin (boyut y = 0; y < VGA_YUKSEKLIK; y++) basla
-        icin (boyut x = 0; x < VGA_GENISLIK; x++) basla
-            sabit boyut indeks = y * VGA_GENISLIK + x;
-            vga_tampon[indeks] = vga_girdi_olustur(' ', varsayilan_renk);
-        bitir
-    bitir
-
-    imlec_satir = 0;
-    imlec_sutun = 0;
-bitir
-
-bosluk karakter_yaz(karakter c, uint8_t renk) basla
-    eger (c == '\n') basla
-        imlec_sutun = 0;
-        imlec_satir++;
-        eger (imlec_satir == VGA_YUKSEKLIK) basla
-            imlec_satir = 0;
-        bitir
-        don;
-    bitir
-
-    sabit boyut indeks = imlec_satir * VGA_GENISLIK + imlec_sutun;
-    vga_tampon[indeks] = vga_girdi_olustur(c, renk);
-
-    eger (++imlec_sutun == VGA_GENISLIK) basla
-        imlec_sutun = 0;
-        eger (++imlec_satir == VGA_YUKSEKLIK) basla
-            imlec_satir = 0;
-        bitir
-    bitir
-bitir
-
-bosluk yazdirk(sabit karakter* metin, uint8_t renk) basla
-    icin (boyut i = 0; metin[i] != '\0'; i++) basla
-        karakter_yaz(metin[i], renk);
-    bitir
-bitir
-
-bosluk ana_fonksiyon(bosluk) basla
+bosluk ana_fonksiyon(uint64_t multiboot_bilgi_adresi) basla
     ekrani_temizle();
+
     uint8_t baslik_renk = vga_renk_olustur(RENK_ACIK_YESIL, RENK_SIYAH);
-    uint8_t bilgi_renk  = vga_renk_olustur(RENK_BEYAZ, RENK_SIYAH);
     uint8_t durum_renk  = vga_renk_olustur(RENK_ACIK_TURKUAZ, RENK_SIYAH);
+    uint8_t bilgi_renk  = vga_renk_olustur(RENK_BEYAZ, RENK_SIYAH);
+    uint8_t hata_renk   = vga_renk_olustur(RENK_ACIK_KIRMIZI, RENK_SIYAH);
 
     yazdirk("Altay 0.01\n", baslik_renk);
-    yazdirk("[ TAMAM ] 64-bit Sayfalama (Paging) kuruldu.\n", durum_renk);
-    yazdirk("[ BILGI ] Altaylardan Tunayaa..\n", bilgi_renk);
+
+    vfs_dugum_t* kok = tar_baslat(multiboot_bilgi_adresi);
+    eger (multiboot_bilgi_adresi == 0) basla
+        yazdirk("[ HATA ] Multiboot adresi 0 geldi!\n", hata_renk);
+    bitir
+    yoksa eger (kok == BOS) basla
+        yazdirk("[ HATA ] Initrd modulu bulunamadi!\n", hata_renk);
+    bitir
+    yoksa basla
+        vfs_baslat(kok);
+        yazdirk("[ TAMAM ] RAMDisk hazir.\n", durum_renk);
+
+        uint32_t i = 0;
+        vfs_dugum_t* dosya;
+        yazdirk("--- Dosya Listesi ---\n", bilgi_renk);
+        sirada ((dosya = vfs_dizin_oku(vfs_kok, i++)) != BOS) basla
+            yazdirk("  -> ", bilgi_renk);
+            yazdirk(dosya->isim, bilgi_renk);
+            yazdirk("\n", bilgi_renk);
+        bitir
+
+        vfs_dugum_t* prog = vfs_yol_coz("/merhaba.bin");
+        eger (prog != BOS && prog->ozel_veri != BOS) basla
+            yazdirk("[ TAMAM ] Çalıştırıyoruuz..\n", durum_renk);
+            ProgramGiris program = (ProgramGiris)prog->ozel_veri;
+            program();
+        bitir
+        yoksa basla
+            yazdirk("[ HATA ] /merhaba.bin bulunamadi!\n", hata_renk);
+        bitir
+    bitir
 
     sirada (1) basla
         __asm__ degisken ("hlt");

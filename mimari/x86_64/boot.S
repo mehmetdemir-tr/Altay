@@ -29,6 +29,9 @@ pdpt_table:
 YER_AYIR 4096
 pd_table:
 YER_AYIR 4096
+HIZA 8
+multiboot_bilgi_ptr:
+YER_AYIR 8
 
 BOLUM SABIT_VERI_BOLUMU
 msg_no_multiboot:
@@ -57,6 +60,8 @@ _start:
     TASI esp, OFFSET stack_top
     KARSILASTIR YAZMAC_A32, 0x2BADB002
     ESIT_DEGILSE_ATLA .Lno_multiboot
+    TASI edi, OFFSET multiboot_bilgi_ptr
+    TASI [edi], ebx
     CAGIR check_cpuid
     CAGIR check_long_mode
     CAGIR setup_paging
@@ -139,8 +144,15 @@ enable_paging:
     TASI YAZMAC_A32, OFFSET pml4_table
     TASI cr3, YAZMAC_A32
 
+    // SSE'yi etkinlestir: CR0.EM = 0, CR0.MP = 1
+    TASI YAZMAC_A32, cr0
+    VE YAZMAC_A32, 0xFFFFFFFB
+    VEYA YAZMAC_A32, 0x2
+    TASI cr0, YAZMAC_A32
+
+    // PAE + OSFXSR + OSXMMEXCPT
     TASI YAZMAC_A32, cr4
-    VEYA YAZMAC_A32, 0x20
+    VEYA YAZMAC_A32, 0x620
     TASI cr4, YAZMAC_A32
 
     TASI YAZMAC_C32, 0xC0000080
@@ -179,7 +191,7 @@ long_mode_entry:
     TASI ss, ax
 
     TASI YIGIN_UC, OFFSET stack_top
-
+    TASI edi, [multiboot_bilgi_ptr]
     CAGIR main
 
     KESMELERI_KAPAT

@@ -1,0 +1,78 @@
+dahilet <stdint.h>
+dahilet <stddef.h>
+
+tanimla VGA_GENISLIK 80
+tanimla VGA_YUKSEKLIK 25
+tanimla VGA_BELLEK_ADRESI 0xB8000
+
+turtanimi imzasiz karakter uint8_t;
+turtanimi imzasiz kisa uint16_t;
+
+secenek VGARenk basla
+    RENK_SIYAH        = 0,
+    RENK_MAVI         = 1,
+    RENK_YESIL        = 2,
+    RENK_TURKUAZ      = 3,
+    RENK_KIRMIZI      = 4,
+    RENK_MOR          = 5,
+    RENK_KAHVERENGI   = 6,
+    RENK_ACIK_GRI     = 7,
+    RENK_KOYU_GRI     = 8,
+    RENK_ACIK_MAVI    = 9,
+    RENK_ACIK_YESIL   = 10,
+    RENK_ACIK_TURKUAZ = 11,
+    RENK_ACIK_KIRMIZI = 12,
+    RENK_BEYAZ        = 15,
+bitir;
+
+statik degisken imzasiz kisa* vga_tampon = (degisken uint16_t*)VGA_BELLEK_ADRESI;
+statik boyut imlec_satir = 0;
+statik boyut imlec_sutun = 0;
+
+uint8_t vga_renk_olustur(secenek VGARenk yazi, secenek VGARenk arkaplan) basla
+    don yazi | (arkaplan << 4);
+bitir
+
+statik satirici imzasiz kisa vga_girdi_olustur(imzasiz karakter karkater, uint8_t renk) basla
+    don (uint16_t)karkater | ((uint16_t)renk << 8);
+bitir
+
+bosluk ekrani_temizle(bosluk) basla
+    uint8_t varsayilan_renk = vga_renk_olustur(RENK_ACIK_GRI, RENK_SIYAH);
+    icin (boyut y = 0; y < VGA_YUKSEKLIK; y++) basla
+        icin (boyut x = 0; x < VGA_GENISLIK; x++) basla
+            sabit boyut indeks = y * VGA_GENISLIK + x;
+            vga_tampon[indeks] = vga_girdi_olustur(' ', varsayilan_renk);
+        bitir
+    bitir
+
+    imlec_satir = 0;
+    imlec_sutun = 0;
+bitir
+
+bosluk karakter_yaz(karakter c, uint8_t renk) basla
+    eger (c == '\n') basla
+        imlec_sutun = 0;
+        imlec_satir++;
+        eger (imlec_satir == VGA_YUKSEKLIK) basla
+            imlec_satir = 0;
+        bitir
+        don;
+    bitir
+
+    sabit boyut indeks = imlec_satir * VGA_GENISLIK + imlec_sutun;
+    vga_tampon[indeks] = vga_girdi_olustur(c, renk);
+
+    eger (++imlec_sutun == VGA_GENISLIK) basla
+        imlec_sutun = 0;
+        eger (++imlec_satir == VGA_YUKSEKLIK) basla
+            imlec_satir = 0;
+        bitir
+    bitir
+bitir
+
+bosluk yazdirk(sabit karakter* metin, uint8_t renk) basla
+    icin (boyut i = 0; metin[i] != '\0'; i++) basla
+        karakter_yaz(metin[i], renk);
+    bitir
+bitir
