@@ -19,14 +19,14 @@ bosluk ana_fonksiyon(uint64_t multiboot_bilgi_adresi) basla
 
     vfs_dugum_t* kok = tar_baslat(multiboot_bilgi_adresi);
     eger (multiboot_bilgi_adresi == 0) basla
-        yazdirk("[ COME THE HECK ON ] Multiboot addr is 0!\n", hata_renk);
+        yazdirk("[ Whoops ] Multiboot addr is 0!\n", hata_renk);
     bitir
     yoksa eger (kok == BOS) basla
-        yazdirk("[ SHIT ] Initrd module is not found!\n", hata_renk);
+        yazdirk("[ Uh oh ] Initrd module is not found!\n", hata_renk);
     bitir
     yoksa basla
         vfs_baslat(kok);
-        yazdirk("[ COOL ] RAMDisk is ready.\n", durum_renk);
+        yazdirk("[ OK ] RAMDisk is ready.\n", durum_renk);
 
         uint32_t i = 0;
         vfs_dugum_t* dosya;
@@ -37,14 +37,13 @@ bosluk ana_fonksiyon(uint64_t multiboot_bilgi_adresi) basla
             yazdirk("\n", bilgi_renk);
         bitir
 
-        vfs_dugum_t* prog = vfs_yol_coz("/merhaba.bin");
-        eger (prog != BOS && prog->ozel_veri != BOS) basla
-            yazdirk("[ OK ] let him run\n", durum_renk);
+        vfs_dugum_t* prog = vfs_yol_coz("");
+         eger (prog != BOS && prog->ozel_veri != BOS) basla
             ProgramGiris program = (ProgramGiris)prog->ozel_veri;
-            program();
-        bitir
+         //   program();
+         bitir
         yoksa basla
-            yazdirk("[ ARE YOU SERIOUS?? ] file not found\n", hata_renk);
+            yazdirk("[ Whoops ] file not found\n", hata_renk);
         bitir
     bitir
 
