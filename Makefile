@@ -32,7 +32,6 @@ $(KERNEL): $(ASM_OBJ) $(TURKC_OBJ) linker.ld
 $(ISO): $(KERNEL) $(INITRD)
 	mkdir -p $(ISO_DIR)/boot/grub
 	cp $(KERNEL) $(ISO_DIR)/boot/altay.bin
-	cp $(INITRD) $(ISO_DIR)/boot/initrd.tar
 	echo 'set timeout=0' > $(ISO_DIR)/boot/grub/grub.cfg
 	echo 'set default=0' >> $(ISO_DIR)/boot/grub/grub.cfg
 	echo 'menuentry "Altay OS" {' >> $(ISO_DIR)/boot/grub/grub.cfg
