@@ -19,15 +19,14 @@ git clone https://github.com/mehmetdemir-tr/Altay
 cd Altay
 ```
 
-**2. Compile 'n Run:**
+**2. Compile and run:**
 ```bash
 make calistir
 ```
-clean the output
+**3.Clean the output:**
 ```bash
 make temizle
 ```
-
 
 ## Usage of AI
 AI has been used for;
