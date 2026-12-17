@@ -90,3 +90,57 @@ isr_ortak_saplama:
 
     TOPLA YIGIN_UC, 16
     iretq
+
+// Sistem Çağrıları (Syscalls)
+HARICI syscall_listesi
+HARICI syscall_geri_rsp
+HARICI syscall_geri_rip
+
+GENEL syscall_giris
+TIP syscall_giris, @function
+syscall_giris:
+    YIGINA_AT YAZMAC_9
+    YIGINA_AT YAZMAC_8
+    YIGINA_AT YAZMAC_10
+    YIGINA_AT YAZMAC_D
+    YIGINA_AT YAZMAC_SI
+    YIGINA_AT YAZMAC_DI
+    YIGINA_AT YAZMAC_A
+    TASI YAZMAC_DI, YIGIN_UC
+    YIGINA_AT YIGIN_TABAN
+    TASI YIGIN_TABAN, YIGIN_UC
+    VE YIGIN_UC, -16
+    YON_BAYRAGI_SIFIRLA
+    CAGIR syscall_listesi
+    TASI YIGIN_UC, YIGIN_TABAN
+    YIGINDAN_AL YIGIN_TABAN
+    TOPLA YIGIN_UC, 8
+    YIGINDAN_AL YAZMAC_DI
+    YIGINDAN_AL YAZMAC_SI
+    YIGINDAN_AL YAZMAC_D
+    YIGINDAN_AL YAZMAC_10
+    YIGINDAN_AL YAZMAC_8
+    YIGINDAN_AL YAZMAC_9
+    iretq
+
+GENEL sys_calistir
+TIP sys_calistir, @function
+sys_calistir:
+    YIGINA_AT YIGIN_TABAN
+    TASI YIGIN_TABAN, YIGIN_UC
+    TASI qword ptr [rip + syscall_geri_rsp], YIGIN_UC
+    ADRES_YUKLE YAZMAC_A, [rip + .Lsys_geri]
+    TASI qword ptr [rip + syscall_geri_rip], YAZMAC_A
+    CAGIR YAZMAC_DI
+    OZEL_VEYA YAZMAC_A32, YAZMAC_A32
+.Lsys_geri:
+    YIGINDAN_AL YIGIN_TABAN
+    DON
+
+GENEL sys_cikis_atla
+TIP sys_cikis_atla, @function
+sys_cikis_atla:
+    TASI YAZMAC_A, YAZMAC_DI
+    TASI YIGIN_UC, qword ptr [rip + syscall_geri_rsp]
+    TASI YAZMAC_C, qword ptr [rip + syscall_geri_rip]
+    ATLA YAZMAC_C

@@ -1,0 +1,138 @@
+dahilet "syscall.h"
+dahilet "idt.h"
+dahilet "vfs.h"
+dahilet "vga.h"
+
+tanimla MAKS_ACIK_DOSYA 32
+
+turtanimi yapi basla
+    tamsayi acik;
+    vfs_dugum_t* dugum;
+    uint64_t konum;
+bitir fd_girdisi_t;
+
+statik fd_girdisi_t fd_tablo[MAKS_ACIK_DOSYA];
+
+uint64_t syscall_geri_rsp;
+uint64_t syscall_geri_rip;
+
+dis bosluk syscall_giris(bosluk);
+dis bosluk sys_cikis_atla(uint64_t kod) __attribute__((noreturn));
+
+statik fd_girdisi_t* fd_bul(int64_t fd) basla
+    eger (fd < 0 || fd >= MAKS_ACIK_DOSYA) don BOS;
+        eger (!fd_tablo[fd].acik) don BOS;
+        don &fd_tablo[fd];
+bitir
+
+statik int64_t sys_yazdir_uygula(sabit karakter* metin, uint8_t renk) basla
+    eger (!metin) don -1;
+    eger (renk == 0) renk = 0x07;
+    yazdirk(metin, renk);
+    don 0;
+bitir
+
+statik int64_t sys_ac_uygula(sabit karakter* yol) basla
+    eger (yol == BOS) basla
+        don -1;
+    bitir
+    vfs_dugum_t* dugum = vfs_yol_coz(yol);
+    eger (dugum == BOS) basla
+        don -1;
+    bitir
+    tamsayi fd = -1;
+    icin (tamsayi i = 0; i < MAKS_ACIK_DOSYA; i++) basla
+        eger (!fd_tablo[i].acik) basla
+            fd = i;
+            kir;
+        bitir
+    bitir
+    eger (fd < 0) basla
+        don -1;
+    bitir
+    fd_tablo[fd].acik = 1;
+    fd_tablo[fd].dugum = dugum;
+    fd_tablo[fd].konum = 0;
+    vfs_ac(dugum);
+    don fd;
+bitir
+
+statik int64_t sys_oku_uygula(int64_t fd, bosluk* tampon, boyut uzunluk) basla
+    fd_girdisi_t* g = fd_bul(fd);
+    eger (g == BOS || tampon == BOS) basla
+        don -1;
+    bitir
+    boyut n = vfs_oku(g->dugum, (boyut)g->konum, uzunluk, (uint8_t*)tampon);
+    g->konum = g->konum + n;
+    don (int64_t)n;
+bitir
+
+statik int64_t sys_yaz_uygula(int64_t fd, sabit bosluk* tampon, boyut uzunluk) basla
+    fd_girdisi_t* g = fd_bul(fd);
+    eger (g == BOS || tampon == BOS) basla
+        don -1;
+    bitir
+    eger (g->dugum->yaz == BOS) basla
+        don -1;
+    bitir
+    boyut n = vfs_yaz(g->dugum, (boyut)g->konum, uzunluk, (sabit uint8_t*)tampon);
+    g->konum = g->konum + n;
+    don (int64_t)n;
+bitir
+
+statik int64_t sys_konum_uygula(int64_t fd, uint64_t konum) basla
+    fd_girdisi_t* g = fd_bul(fd);
+    eger (g == BOS) basla
+        don -1;
+    bitir
+    g->konum = konum;
+    don (int64_t)g->konum;
+bitir
+
+statik int64_t sys_kapat_uygula(int64_t fd) basla
+    fd_girdisi_t* g = fd_bul(fd);
+    eger (g == BOS) basla
+        don -1;
+    bitir
+    vfs_kapat(g->dugum);
+    g->acik = 0;
+    g->dugum = BOS;
+    g->konum = 0;
+    don 0;
+bitir
+
+statik int64_t sys_boyut_uygula(int64_t fd) basla
+    fd_girdisi_t* g = fd_bul(fd);
+    eger (g == BOS) basla
+        don -1;
+    bitir
+    don (int64_t)g->dugum->boyut;
+bitir
+
+statik int64_t sys_cikis_uygula(int64_t kod) basla
+    sys_cikis_atla((uint64_t)kod);
+bitir
+
+int64_t syscall_listesi(syscall_cercevesi_t* c) basla
+    degis (c->no) basla
+    kalip SYS_CIKIS:  don sys_cikis_uygula((int64_t)c->a1);
+    kalip SYS_YAZDIR: don sys_yazdir_uygula((sabit karakter*)c->a1, (uint8_t)c->a2);
+    kalip SYS_AC:     don sys_ac_uygula((sabit karakter*)c->a1);
+    kalip SYS_OKU:    don sys_oku_uygula((int64_t)c->a1, (bosluk*)c->a2, (boyut)c->a3);
+    kalip SYS_YAZ:    don sys_yaz_uygula((int64_t)c->a1, (sabit bosluk*)c->a2, (boyut)c->a3);
+    kalip SYS_KAPAT:  don sys_kapat_uygula((int64_t)c->a1);
+    kalip SYS_BOYUT:  don sys_boyut_uygula((int64_t)c->a1);
+    kalip SYS_KONUM:  don sys_konum_uygula((int64_t)c->a1, (uint64_t)c->a2);
+    varsayilan:       don -1;
+    bitir
+bitir
+
+bosluk syscall_baslat(bosluk) basla
+    icin (tamsayi i = 0; i < MAKS_ACIK_DOSYA; i++) basla
+        fd_tablo[i].acik = 0;
+        fd_tablo[i].dugum = BOS;
+        fd_tablo[i].konum = 0;
+    bitir
+
+    idt_kapi_ayarla(0x80, (bosluk*)syscall_giris, 0xEE);
+bitir

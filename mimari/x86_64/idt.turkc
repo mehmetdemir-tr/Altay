@@ -58,7 +58,7 @@ bitir
 
 bosluk idt_kapi_ayarla(uint8_t vektor, bosluk* isleyici, uint8_t ozellikler) basla
     uint64_t adres = (uint64_t)isleyici;
-    idt[vektor].adres_alt  = adres && 0xFFFF;
+    idt[vektor].adres_alt  = adres & 0xFFFF;
     idt[vektor].secici     = 0x08;
     idt[vektor].ist        = 0;
     idt[vektor].ozellikler = ozellikler;

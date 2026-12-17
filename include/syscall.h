@@ -1,0 +1,84 @@
+#ifndef SYSCALL_H
+#define SYSCALL_H
+
+#include <stdint.h>
+#include <stddef.h>
+
+#define SYS_CIKIS   0
+#define SYS_YAZDIR  1
+#define SYS_AC      2
+#define SYS_OKU     3
+#define SYS_YAZ     4
+#define SYS_KAPAT   5
+#define SYS_BOYUT   6
+#define SYS_KONUM   7
+
+typedef struct syscall_cercevesi {
+    uint64_t no;
+    uint64_t a1, a2, a3, a4, a5, a6;
+} syscall_cercevesi_t;
+
+void syscall_baslat(void);
+int64_t syscall_listesi(syscall_cercevesi_t* c);
+int64_t sys_calistir(void (*giris)(void));
+
+extern uint64_t syscall_geri_rsp;
+extern uint64_t syscall_geri_rip;
+
+static inline int64_t sys_cagri6(uint64_t no, uint64_t a1, uint64_t a2,
+                                 uint64_t a3, uint64_t a4, uint64_t a5, uint64_t a6)
+{
+    int64_t sonuc;
+    register uint64_t r10 __asm__("r10") = a4;
+    register uint64_t r8  __asm__("r8")  = a5;
+    register uint64_t r9  __asm__("r9")  = a6;
+    __asm__ volatile (
+        "int $0x80"
+        : "=a"(sonuc)
+        : "a"(no), "D"(a1), "S"(a2), "d"(a3), "r"(r10), "r"(r8), "r"(r9)
+        : "rcx", "r11", "memory"
+    );
+    return sonuc;
+}
+
+static inline int64_t sys_yazdir(const char* metin, uint8_t renk)
+{
+    return sys_cagri6(SYS_YAZDIR, (uint64_t)metin, (uint64_t)renk, 0, 0, 0, 0);
+}
+
+static inline int64_t sys_ac(const char* yol)
+{
+    return sys_cagri6(SYS_AC, (uint64_t)yol, 0, 0, 0, 0, 0);
+}
+
+static inline int64_t sys_oku(int64_t fd, void* tampon, size_t boyut)
+{
+    return sys_cagri6(SYS_OKU, (uint64_t)fd, (uint64_t)tampon, (uint64_t)boyut, 0, 0, 0);
+}
+
+static inline int64_t sys_yaz(int64_t fd, const void* tampon, size_t boyut)
+{
+    return sys_cagri6(SYS_YAZ, (uint64_t)fd, (uint64_t)tampon, (uint64_t)boyut, 0, 0, 0);
+}
+
+static inline int64_t sys_kapat(int64_t fd)
+{
+    return sys_cagri6(SYS_KAPAT, (uint64_t)fd, 0, 0, 0, 0, 0);
+}
+
+static inline int64_t sys_boyut(int64_t fd)
+{
+    return sys_cagri6(SYS_BOYUT, (uint64_t)fd, 0, 0, 0, 0, 0);
+}
+
+static inline int64_t sys_konum(int64_t fd, uint64_t konum)
+{
+    return sys_cagri6(SYS_KONUM, (uint64_t)fd, konum, 0, 0, 0, 0);
+}
+
+static inline void sys_cikis(int64_t kod)
+{
+    sys_cagri6(SYS_CIKIS, (uint64_t)kod, 0, 0, 0, 0, 0);
+}
+
+#endif

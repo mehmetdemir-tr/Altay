@@ -1,4 +1,5 @@
 build/
-gecici_kod.c
+.gecici_kod.c
 altay_config.h
 .config
+*.gecici_kod.c
