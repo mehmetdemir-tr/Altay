@@ -1,0 +1,96 @@
+dahilet "blok.h"
+
+tanimla ONBELLEK_GIRDI 32
+tanimla BLOK_BOYUT 512
+
+turtanimi yapi basla
+    tamsayi gecerli;
+    tamsayi kirli;
+    uint64_t lba;
+    blok_cihaz_t* cihaz;
+    uint8_t veri[BLOK_BOYUT];
+bitir onbellek_girdisi_t;
+
+statik onbellek_girdisi_t onbellek[ONBELLEK_GIRDI];
+statik uint32_t yas_sayaci = 0;
+statik uint32_t girdi_yasi[ONBELLEK_GIRDI];
+
+statik bosluk kopyala(bosluk* d, sabit bosluk* s, uint32_t n) basla
+    uint8_t* dd = (uint8_t*)d;
+    sabit uint8_t* ss = (sabit uint8_t*)s;
+    icin (uint32_t i = 0; i < n; i++) dd[i] = ss[i];
+bitir
+
+statik tamsayi ayni_girdi(onbellek_girdisi_t* g, blok_cihaz_t* c, uint64_t lba) basla
+    don g->gecerli && g->cihaz == c && g->lba == lba;
+bitir
+
+statik onbellek_girdisi_t* bul(blok_cihaz_t* c, uint64_t lba) basla
+    icin (tamsayi i = 0; i < ONBELLEK_GIRDI; i++)
+        eger (ayni_girdi(&onbellek[i], c, lba)) don &onbellek[i];
+    don 0;
+bitir
+
+statik bosluk geri_yaz(onbellek_girdisi_t* g) basla
+    eger (g->gecerli && g->kirli && g->cihaz && g->cihaz->yaz)
+        g->cihaz->yaz(g->cihaz, g->lba, 1, g->veri);
+    g->kirli = 0;
+bitir
+
+statik onbellek_girdisi_t* sec(bosluk) basla
+    icin (tamsayi i = 0; i < ONBELLEK_GIRDI; i++)
+        eger (!onbellek[i].gecerli) don &onbellek[i];
+    tamsayi en = 0;
+    icin (tamsayi i = 1; i < ONBELLEK_GIRDI; i++)
+        eger (girdi_yasi[i] < girdi_yasi[en]) en = i;
+    geri_yaz(&onbellek[en]);
+    don &onbellek[en];
+bitir
+
+tamsayi blok_oku(blok_cihaz_t* cihaz, uint64_t lba, bosluk* tampon) basla
+    onbellek_girdisi_t* g = bul(cihaz, lba);
+    eger (!g) basla
+        g = sec();
+        eger (!cihaz->oku || cihaz->oku(cihaz, lba, 1, g->veri) != 0) basla
+            g->gecerli = 0;
+            don -1;
+        bitir
+
+        g->gecerli = 1;
+        g->kirli   = 0;
+        g->lba     = lba; 
+        g->cihaz   = cihaz;
+    bitir
+
+    kopyala(tampon, g->veri, BLOK_BOYUT);
+    girdi_yasi[g - onbellek] = ++yas_sayaci;
+    don 0;
+bitir
+
+tamsayi blok_yaz(blok_cihaz_t* cihaz, uint64_t lba, bosluk* tampon) basla
+    onbellek_girdisi_t* g = bul(cihaz, lba);
+    eger (!g) basla
+        g = sec();
+        g->gecerli = 1;
+        g->kirli   = 0;
+        g->lba     = lba; 
+        g->cihaz   = cihaz;
+    bitir
+    kopyala(tampon, g->veri, BLOK_BOYUT);
+    g->kirli = 1;
+    girdi_yasi[g - onbellek] = ++yas_sayaci;
+    don 0;
+bitir
+
+bosluk blok_onbellek_temizle(blok_cihaz_t* cihaz) basla
+    icin (tamsayi i = 0; i < ONBELLEK_GIRDI; i++)
+        eger(onbellek[i].gecerli && onbellek[i].cihaz == cihaz)
+            geri_yaz(&onbellek[i]);
+bitir
+
+bosluk blok_onbellek_sifirla(bosluk) {
+    icin (tamsayi i = 0; i < ONBELLEK_GIRDI; i++) {
+        onbellek[i].gecerli = 0;
+        onbellek[i].kirli   = 0;
+    }
+}
