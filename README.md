@@ -94,9 +94,15 @@ cd Altay
 make tools
 ```
 
-This clones TurkishC into `TurkishC/` and installs `turkishc` to `/usr/bin`. It uses
-`sudo` by default; override with `make tools FAKEROOT=fakeroot` or another installer
-prefix if needed.
+This clones TurkishC into `TurkishC/` and installs `turkishc` to `$(BINDIR)`
+(`/usr/bin` by default) using `sudo`. To install without root:
+
+```bash
+make tools BINDIR="$HOME/.local/bin" FAKEROOT=
+```
+
+Make sure the chosen directory is in your `PATH`. Build dependencies (`gcc`, `grub2-pc`,
+QEMU, etc.) still need to be installed with your system package manager as shown above.
 
 **3. Compile and run:**
 

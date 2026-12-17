@@ -4,3 +4,4 @@ altay_config.h
 .config
 *.gecici_kod.c
 TurkishC/
+__pycache__/
