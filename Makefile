@@ -1,6 +1,7 @@
 .DEFAULT_GOAL := all
 
 CC = gcc
+BINDIR ?= /usr/bin
 FAKEROOT ?= sudo
 LD = ld
 OBJCOPY = objcopy
@@ -25,10 +26,16 @@ PROGRAMLAR_SRC = $(wildcard programlar/*)
 
 ASM_OBJ = $(patsubst %.S,$(BUILD_DIR)/%.o,$(ASM_SRC))
 TURKC_OBJ = $(patsubst %.turkc,$(BUILD_DIR)/%.o,$(TURKC_SRC))
+TURKC_HDRS = $(wildcard include/*.h)
 
-$(TURKC_OBJ): include/altay_config.h
+$(ASM_OBJ): include/turkishasm.h
+$(TURKC_OBJ): include/altay_config.h $(TURKC_HDRS)
 
 all: $(ISO)
+
+include/altay_config.h:
+	@python3 -B -c "import menuconfig; menuconfig.save_config(menuconfig.load_config())"
+	@echo "Generated default include/altay_config.h (use 'make menuconfig' to change options)"
 
 $(BUILD_DIR)/%.o: %.S
 	mkdir -p $(dir $@)
@@ -66,7 +73,7 @@ endif
 	grub2-mkrescue -o $(ISO) $(ISO_DIR)
 
 menuconfig:
-	python3 menuconfig.py
+	python3 -B menuconfig.py
 
 calistir: $(ISO)
 	qemu-system-x86_64 -m $(CONFIG_QEMU_MEMORY) -cdrom $(ISO)
@@ -76,12 +83,12 @@ temizle:
 
 
 tools:
-	@if [ ! -d TurkishC ]; then \
+	@if [ ! -f TurkishC/turkishc.turkc ]; then \
 		git clone https://github.com/mehmetdemir-tr/TurkishC; \
 	fi
-	cd TurkishC && cp turkishc.h /tmp/ && gcc -x c turkishc.turkc -o turkishc
-	$(FAKEROOT) cp TurkishC/turkishc /usr/bin/turkishc
-	sudo dnf install gcc binutils make git python3 qemu-system-x86_64 grub2-pc grub2-pc-modules grub2-tools mtools xorriso
+	cd TurkishC && cp turkishc.h /tmp/ && $(CC) -x c turkishc.turkc -o turkishc
+	@mkdir -p "$(BINDIR)" 2>/dev/null || $(FAKEROOT) mkdir -p "$(BINDIR)"
+	$(FAKEROOT) install -m 0755 TurkishC/turkishc "$(BINDIR)/turkishc"
 
 
 .PHONY: all menuconfig calistir temizle tools
