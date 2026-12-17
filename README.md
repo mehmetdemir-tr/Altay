@@ -33,6 +33,11 @@ AI has been used for;
 - debugging
 - organizing the codebase
 
+## Screenshots:
+<img src=dokumantasyon/resimler/kernelpanic.png> Kernel Panic</img>
+
+<img src=dokumantasyon/resimler/boot.png/>Boot</img>
+
 ## License
 
 This project is licensed under the **GNU GPL v3.0 (General Public License)**. The source code is completely open-source and may be freely used, modified, and distributed under the terms of this license.
