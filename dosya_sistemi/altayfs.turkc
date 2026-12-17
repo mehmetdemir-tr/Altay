@@ -1,0 +1,580 @@
+dahilet "altayfs.h"
+
+statik bosluk doldur(bosluk* p, uint8_t v, uint64_t n) basla
+    uint8_t* b = (uint8_t*)p;
+    icin (uint64_t i = 0; i < n; i++) basla
+        b[i] = v;
+    bitir
+bitir
+
+statik bosluk kopyala(bosluk* d, sabit bosluk* s, uint64_t n) basla
+    uint8_t* dd = (uint8_t*)d;
+    uint8_t* ss = (uint8_t*)s;
+    icin (uint64_t i = 0; i < n; i++) basla
+        dd[i] = ss[i];
+    bitir
+bitir
+
+statik tamsayi metin_kars(sabit karakter* a, sabit karakter* b) basla
+    sirada (*a != '\0' && *a == *b) basla
+        a++;
+        b++;
+    bitir
+    don (tamsayi)(uint8_t)*a - (tamsayi)(uint8_t)*b;
+bitir
+
+statik uint64_t metin_uzunluk(sabit karakter* s) basla
+    uint64_t n = 0;
+    sirada (s[n] != '\0') basla
+        n++;
+    bitir
+    don n;
+bitir
+
+statik bosluk metin_kopyala(karakter* d, sabit karakter* s, uint64_t maks) basla
+    uint64_t i = 0;
+    sirada (i + 1 < maks && s[i] != '\0') basla
+        d[i] = s[i];
+        i++;
+    bitir
+    d[i] = '\0';
+bitir
+
+statik tamsayi inode_oku(altayfs_t* fs, uint64_t ino, altayfs_inode_t* out) basla
+    eger (ino == 0 || ino >= fs->sb.toplam_inode) basla
+        don -1;
+    bitir
+    uint64_t bayt = ino * ALTAYFS_INODE_BOYUT;
+    uint64_t blk = fs->sb.inode_tablo_bas + bayt / ALTAYFS_BLOK_BOYUT;
+    uint64_t ofs = bayt % ALTAYFS_BLOK_BOYUT;
+    uint8_t buf[ALTAYFS_BLOK_BOYUT];
+    eger (blok_oku(fs->cihaz, blk, buf) != 0) basla
+        don -1;
+    bitir
+    kopyala(out, buf + ofs, ALTAYFS_INODE_BOYUT);
+    don 0;
+bitir
+
+statik tamsayi inode_yaz(altayfs_t* fs, uint64_t ino, sabit altayfs_inode_t* in) basla
+    eger (ino == 0 || ino >= fs->sb.toplam_inode) basla
+        don -1;
+    bitir
+    uint64_t bayt = ino * ALTAYFS_INODE_BOYUT;
+    uint64_t blk = fs->sb.inode_tablo_bas + bayt / ALTAYFS_BLOK_BOYUT;
+    uint64_t ofs = bayt % ALTAYFS_BLOK_BOYUT;
+    uint8_t buf[ALTAYFS_BLOK_BOYUT];
+    eger (blok_oku(fs->cihaz, blk, buf) != 0) basla
+        don -1;
+    bitir
+    kopyala(buf + ofs, in, ALTAYFS_INODE_BOYUT);
+    don blok_yaz(fs->cihaz, blk, buf);
+bitir
+
+statik tamsayi bitmap_test(altayfs_t* fs, uint64_t bas, uint64_t bit) basla
+    uint8_t buf[ALTAYFS_BLOK_BOYUT];
+    eger (blok_oku(fs->cihaz, bas + bit / 4096, buf) != 0) basla
+        don 0;
+    bitir
+    don (buf[(bit % 4096) / 8] >> (bit % 8)) & 1;
+bitir
+
+statik tamsayi bitmap_ayarla(altayfs_t* fs, uint64_t bas, uint64_t bit, tamsayi deger) basla
+    uint64_t blk = bas + bit / 4096;
+    uint64_t b = bit % 4096;
+    uint8_t buf[ALTAYFS_BLOK_BOYUT];
+    eger (blok_oku(fs->cihaz, blk, buf) != 0) basla
+        don -1;
+    bitir
+    eger (deger != 0) basla
+        buf[b / 8] = buf[b / 8] | (uint8_t)(1 << (b % 8));
+    bitir
+    yoksa basla
+        buf[b / 8] = buf[b / 8] & (uint8_t)~(1 << (b % 8));
+    bitir
+    don blok_yaz(fs->cihaz, blk, buf);
+bitir
+
+statik uint64_t blok_tahsis(altayfs_t* fs) basla
+    icin (uint64_t b = fs->sb.veri_bas; b < fs->sb.toplam_blok; b++) basla
+        eger (bitmap_test(fs, fs->sb.blok_bitmap_bas, b) == 0) basla
+            eger (bitmap_ayarla(fs, fs->sb.blok_bitmap_bas, b, 1) != 0) basla
+                don 0;
+            bitir
+            uint8_t sifir[ALTAYFS_BLOK_BOYUT];
+            doldur(sifir, 0, ALTAYFS_BLOK_BOYUT);
+            blok_yaz(fs->cihaz, b, sifir);
+            don b;
+        bitir
+    bitir
+    don 0;
+bitir
+
+statik bosluk blok_bosalt(altayfs_t* fs, uint64_t b) basla
+    eger (b >= fs->sb.veri_bas && b < fs->sb.toplam_blok) basla
+        bitmap_ayarla(fs, fs->sb.blok_bitmap_bas, b, 0);
+    bitir
+bitir
+
+statik uint64_t inode_tahsis(altayfs_t* fs, uint16_t tip) basla
+    icin (uint64_t i = 1; i < fs->sb.toplam_inode; i++) basla
+        eger (bitmap_test(fs, fs->sb.inode_bitmap_bas, i) == 0) basla
+            bitmap_ayarla(fs, fs->sb.inode_bitmap_bas, i, 1);
+            altayfs_inode_t in;
+            doldur(&in, 0, buyukluk(in));
+            in.tip = tip;
+            in.baglanti = 1;
+            inode_yaz(fs, i, &in);
+            don i;
+        bitir
+    bitir
+    don 0;
+bitir
+
+tanimla DIZIN_GIRDI_SAYISI (ALTAYFS_BLOK_BOYUT / ALTAYFS_DIZIN_GIRDI_BOYUT)
+
+statik tamsayi dizin_ekle(altayfs_t* fs, uint64_t dizin_ino, sabit karakter* isim,
+                          uint64_t hedef_ino, uint8_t tip) basla
+    altayfs_inode_t dizin;
+    eger (inode_oku(fs, dizin_ino, &dizin) != 0) basla
+        don -1;
+    bitir
+    eger (dizin.tip != ALTAYFS_TIP_DIZIN) basla
+        don -1;
+    bitir
+
+    uint8_t buf[ALTAYFS_BLOK_BOYUT];
+    altayfs_dizin_girdisi_t* g;
+
+    icin (tamsayi b = 0; b < ALTAYFS_DOGRUDAN_BLOK; b++) basla
+        eger (dizin.dogrudan[b] != 0) basla
+            eger (blok_oku(fs->cihaz, dizin.dogrudan[b], buf) == 0) basla
+                g = (altayfs_dizin_girdisi_t*)buf;
+                icin (tamsayi e = 0; e < DIZIN_GIRDI_SAYISI; e++) basla
+                    eger (g[e].inode == 0) basla
+                        g[e].inode = hedef_ino;
+                        g[e].tip = tip;
+                        metin_kopyala(g[e].isim, isim, buyukluk(g[e].isim));
+                        don blok_yaz(fs->cihaz, dizin.dogrudan[b], buf);
+                    bitir
+                bitir
+            bitir
+        bitir
+    bitir
+
+    tamsayi idx = -1;
+    icin (tamsayi b = 0; b < ALTAYFS_DOGRUDAN_BLOK; b++) basla
+        eger (dizin.dogrudan[b] == 0) basla
+            idx = b;
+            kir;
+        bitir
+    bitir
+    eger (idx < 0) basla
+        don -1;
+    bitir
+
+    uint64_t yeni = blok_tahsis(fs);
+    eger (yeni == 0) basla
+        don -1;
+    bitir
+    doldur(buf, 0, ALTAYFS_BLOK_BOYUT);
+    g = (altayfs_dizin_girdisi_t*)buf;
+    g[0].inode = hedef_ino;
+    g[0].tip = tip;
+    metin_kopyala(g[0].isim, isim, buyukluk(g[0].isim));
+    eger (blok_yaz(fs->cihaz, yeni, buf) != 0) basla
+        don -1;
+    bitir
+
+    dizin.dogrudan[idx] = yeni;
+    dizin.boyut = dizin.boyut + ALTAYFS_BLOK_BOYUT;
+    don inode_yaz(fs, dizin_ino, &dizin);
+bitir
+
+statik uint64_t dizin_bul(altayfs_t* fs, uint64_t dizin_ino, sabit karakter* isim) basla
+    altayfs_inode_t dizin;
+    eger (inode_oku(fs, dizin_ino, &dizin) != 0) basla
+        don 0;
+    bitir
+    eger (dizin.tip != ALTAYFS_TIP_DIZIN) basla
+        don 0;
+    bitir
+    uint8_t buf[ALTAYFS_BLOK_BOYUT];
+    icin (tamsayi b = 0; b < ALTAYFS_DOGRUDAN_BLOK; b++) basla
+        eger (dizin.dogrudan[b] != 0) basla
+            eger (blok_oku(fs->cihaz, dizin.dogrudan[b], buf) == 0) basla
+                altayfs_dizin_girdisi_t* g = (altayfs_dizin_girdisi_t*)buf;
+                icin (tamsayi e = 0; e < DIZIN_GIRDI_SAYISI; e++) basla
+                    eger (g[e].inode != 0 && metin_kars(g[e].isim, isim) == 0) basla
+                        don g[e].inode;
+                    bitir
+                bitir
+            bitir
+        bitir
+    bitir
+    don 0;
+bitir
+
+statik tamsayi dizin_girdi_sil(altayfs_t* fs, uint64_t dizin_ino, sabit karakter* isim) basla
+    altayfs_inode_t dizin;
+    eger (inode_oku(fs, dizin_ino, &dizin) != 0) basla
+        don -1;
+    bitir
+    uint8_t buf[ALTAYFS_BLOK_BOYUT];
+    icin (tamsayi b = 0; b < ALTAYFS_DOGRUDAN_BLOK; b++) basla
+        eger (dizin.dogrudan[b] != 0) basla
+            eger (blok_oku(fs->cihaz, dizin.dogrudan[b], buf) == 0) basla
+                altayfs_dizin_girdisi_t* g = (altayfs_dizin_girdisi_t*)buf;
+                icin (tamsayi e = 0; e < DIZIN_GIRDI_SAYISI; e++) basla
+                    eger (g[e].inode != 0 && metin_kars(g[e].isim, isim) == 0) basla
+                        g[e].inode = 0;
+                        g[e].tip = 0;
+                        g[e].isim[0] = '\0';
+                        don blok_yaz(fs->cihaz, dizin.dogrudan[b], buf);
+                    bitir
+                bitir
+            bitir
+        bitir
+    bitir
+    don -1;
+bitir
+
+statik tamsayi dizin_bos(altayfs_t* fs, uint64_t dizin_ino) basla
+    altayfs_inode_t dizin;
+    eger (inode_oku(fs, dizin_ino, &dizin) != 0) basla
+        don 0;
+    bitir
+    uint8_t buf[ALTAYFS_BLOK_BOYUT];
+    icin (tamsayi b = 0; b < ALTAYFS_DOGRUDAN_BLOK; b++) basla
+        eger (dizin.dogrudan[b] != 0) basla
+            eger (blok_oku(fs->cihaz, dizin.dogrudan[b], buf) == 0) basla
+                altayfs_dizin_girdisi_t* g = (altayfs_dizin_girdisi_t*)buf;
+                icin (tamsayi e = 0; e < DIZIN_GIRDI_SAYISI; e++) basla
+                    eger (g[e].inode != 0 &&
+                          metin_kars(g[e].isim, ".") != 0 &&
+                          metin_kars(g[e].isim, "..") != 0) basla
+                        don 0;
+                    bitir
+                bitir
+            bitir
+        bitir
+    bitir
+    don 1;
+bitir
+
+uint64_t altayfs_yol_coz(altayfs_t* fs, sabit karakter* yol) basla
+    eger (yol == BOS || yol[0] != '/') basla
+        don 0;
+    bitir
+    eger (yol[1] == '\0') basla
+        don fs->sb.kok_inode;
+    bitir
+
+    uint64_t mevcut = fs->sb.kok_inode;
+    uint64_t i = 1;
+    karakter parca[56];
+    sirada (yol[i] != '\0') basla
+        uint64_t j = 0;
+        sirada (yol[i] != '\0' && yol[i] != '/' && j < 55) basla
+            parca[j] = yol[i];
+            j = j + 1;
+            i = i + 1;
+        bitir
+        parca[j] = '\0';
+        eger (yol[i] == '/') basla
+            i++;
+        bitir
+        eger (j > 0) basla
+            mevcut = dizin_bul(fs, mevcut, parca);
+            eger (mevcut == 0) basla
+                don 0;
+            bitir
+        bitir
+    bitir
+    don mevcut;
+bitir
+
+statik tamsayi yol_ayir(sabit karakter* yol, karakter* ust_yol, karakter* isim) basla
+    uint64_t n = metin_uzunluk(yol);
+    eger (n == 0 || yol[0] != '/') basla
+        don -1;
+    bitir
+    uint64_t son = n;
+    sirada (son > 0 && yol[son - 1] != '/') basla
+        son--;
+    bitir
+    eger (son == 0) basla
+        don -1;
+    bitir
+    metin_kopyala(isim, yol + son, 56);
+    eger (isim[0] == '\0') basla
+        don -1;
+    bitir
+    uint64_t u = son;
+    eger (u > 1 && yol[u - 1] == '/') basla
+        u--;
+    bitir
+    eger (u > 127) basla
+        u = 127;
+    bitir
+    icin (uint64_t k = 0; k < u; k++) basla
+        ust_yol[k] = yol[k];
+    bitir
+    ust_yol[u] = '\0';
+    don 0;
+bitir
+
+tamsayi altayfs_olustur(altayfs_t* fs, sabit karakter* yol, uint16_t tip) basla
+    karakter ust_yol[128];
+    karakter isim[56];
+    eger (yol_ayir(yol, ust_yol, isim) != 0) basla
+        don -1;
+    bitir
+
+    uint64_t ust = altayfs_yol_coz(fs, ust_yol);
+    eger (ust == 0) basla
+        don -1;
+    bitir
+    eger (dizin_bul(fs, ust, isim) != 0) basla
+        don -1;
+    bitir
+
+    uint64_t ino = inode_tahsis(fs, tip);
+    eger (ino == 0) basla
+        don -1;
+    bitir
+
+    eger (tip == ALTAYFS_TIP_DIZIN) basla
+        altayfs_inode_t d;
+        inode_oku(fs, ino, &d);
+        uint64_t blk = blok_tahsis(fs);
+        eger (blk == 0) basla
+            don -1;
+        bitir
+        d.dogrudan[0] = blk;
+        d.boyut = ALTAYFS_BLOK_BOYUT;
+        inode_yaz(fs, ino, &d);
+        dizin_ekle(fs, ino, ".", ino, ALTAYFS_TIP_DIZIN);
+        dizin_ekle(fs, ino, "..", ust, ALTAYFS_TIP_DIZIN);
+    bitir
+
+    don dizin_ekle(fs, ust, isim, ino, (uint8_t)tip);
+bitir
+
+tamsayi altayfs_sil(altayfs_t* fs, sabit karakter* yol) basla
+    karakter ust_yol[128];
+    karakter isim[56];
+    eger (yol_ayir(yol, ust_yol, isim) != 0) basla
+        don -1;
+    bitir
+
+    uint64_t ust = altayfs_yol_coz(fs, ust_yol);
+    eger (ust == 0) basla
+        don -1;
+    bitir
+    uint64_t ino = dizin_bul(fs, ust, isim);
+    eger (ino == 0 || ino == fs->sb.kok_inode) basla
+        don -1;
+    bitir
+
+    altayfs_inode_t in;
+    eger (inode_oku(fs, ino, &in) != 0) basla
+        don -1;
+    bitir
+    eger (in.tip == ALTAYFS_TIP_DIZIN) basla
+        eger (dizin_bos(fs, ino) == 0) basla
+            don -1;
+        bitir
+    bitir
+
+    icin (tamsayi b = 0; b < ALTAYFS_DOGRUDAN_BLOK; b++) basla
+        eger (in.dogrudan[b] != 0) basla
+            blok_bosalt(fs, in.dogrudan[b]);
+        bitir
+    bitir
+
+    dizin_girdi_sil(fs, ust, isim);
+    bitmap_ayarla(fs, fs->sb.inode_bitmap_bas, ino, 0);
+    don 0;
+bitir
+
+int64_t altayfs_oku(altayfs_t* fs, uint64_t ino, uint64_t konum,
+                    uint64_t boyut, bosluk* tampon) basla
+    altayfs_inode_t in;
+    eger (inode_oku(fs, ino, &in) != 0) basla
+        don -1;
+    bitir
+    eger (in.tip != ALTAYFS_TIP_DOSYA) basla
+        don -1;
+    bitir
+    eger (konum >= in.boyut) basla
+        don 0;
+    bitir
+    eger (konum + boyut > in.boyut) basla
+        boyut = in.boyut - konum;
+    bitir
+
+    uint8_t* hedef = (uint8_t*)tampon;
+    uint8_t buf[ALTAYFS_BLOK_BOYUT];
+    uint64_t yapilan = 0;
+    sirada (yapilan < boyut) basla
+        uint64_t mutlak = konum + yapilan;
+        uint64_t b = mutlak / ALTAYFS_BLOK_BOYUT;
+        uint64_t ofs = mutlak % ALTAYFS_BLOK_BOYUT;
+        eger (b >= ALTAYFS_DOGRUDAN_BLOK) basla
+            kir;
+        bitir
+        eger (in.dogrudan[b] == 0) basla
+            kir;
+        bitir
+        eger (blok_oku(fs->cihaz, in.dogrudan[b], buf) != 0) basla
+            kir;
+        bitir
+        uint64_t n = ALTAYFS_BLOK_BOYUT - ofs;
+        eger (n > boyut - yapilan) basla
+            n = boyut - yapilan;
+        bitir
+        kopyala(hedef + yapilan, buf + ofs, n);
+        yapilan = yapilan + n;
+    bitir
+    don (int64_t)yapilan;
+bitir
+
+int64_t altayfs_yaz(altayfs_t* fs, uint64_t ino, uint64_t konum,
+                    uint64_t boyut, sabit bosluk* tampon) basla
+    altayfs_inode_t in;
+    eger (inode_oku(fs, ino, &in) != 0) basla
+        don -1;
+    bitir
+    eger (in.tip != ALTAYFS_TIP_DOSYA) basla
+        don -1;
+    bitir
+
+    uint8_t* kaynak = (uint8_t*)tampon;
+    uint8_t buf[ALTAYFS_BLOK_BOYUT];
+    uint64_t yapilan = 0;
+    sirada (yapilan < boyut) basla
+        uint64_t mutlak = konum + yapilan;
+        uint64_t b = mutlak / ALTAYFS_BLOK_BOYUT;
+        uint64_t ofs = mutlak % ALTAYFS_BLOK_BOYUT;
+        eger (b >= ALTAYFS_DOGRUDAN_BLOK) basla
+            kir;
+        bitir
+        eger (in.dogrudan[b] == 0) basla
+            uint64_t yeni = blok_tahsis(fs);
+            eger (yeni == 0) basla
+                kir;
+            bitir
+            in.dogrudan[b] = yeni;
+        bitir
+        eger (blok_oku(fs->cihaz, in.dogrudan[b], buf) != 0) basla
+            kir;
+        bitir
+        uint64_t n = ALTAYFS_BLOK_BOYUT - ofs;
+        eger (n > boyut - yapilan) basla
+            n = boyut - yapilan;
+        bitir
+        kopyala(buf + ofs, kaynak + yapilan, n);
+        eger (blok_yaz(fs->cihaz, in.dogrudan[b], buf) != 0) basla
+            kir;
+        bitir
+        yapilan = yapilan + n;
+    bitir
+    eger (konum + yapilan > in.boyut) basla
+        in.boyut = konum + yapilan;
+    bitir
+    inode_yaz(fs, ino, &in);
+    don (int64_t)yapilan;
+bitir
+
+bosluk altayfs_dizin_gez(altayfs_t* fs, uint64_t dizin_ino, altayfs_gez_cb cb) basla
+    altayfs_inode_t dizin;
+    eger (inode_oku(fs, dizin_ino, &dizin) != 0) basla
+        don;
+    bitir
+    uint8_t buf[ALTAYFS_BLOK_BOYUT];
+    icin (tamsayi b = 0; b < ALTAYFS_DOGRUDAN_BLOK; b++) basla
+        eger (dizin.dogrudan[b] != 0) basla
+            eger (blok_oku(fs->cihaz, dizin.dogrudan[b], buf) == 0) basla
+                altayfs_dizin_girdisi_t* g = (altayfs_dizin_girdisi_t*)buf;
+                icin (tamsayi e = 0; e < DIZIN_GIRDI_SAYISI; e++) basla
+                    eger (g[e].inode != 0) basla
+                        cb(g[e].isim, g[e].inode, g[e].tip);
+                    bitir
+                bitir
+            bitir
+        bitir
+    bitir
+bitir
+
+altayfs_t* altayfs_bicimlendir(blok_cihaz_t* cihaz) basla
+    statik altayfs_t fs;
+    fs.cihaz = cihaz;
+    altayfs_superblok_t* sb = &fs.sb;
+    doldur(sb, 0, buyukluk(*sb));
+    sb->sihir = ALTAYFS_SIHIR;
+    sb->surum = 1;
+    sb->blok_boyutu = ALTAYFS_BLOK_BOYUT;
+    sb->toplam_blok = cihaz->sektor_sayisi;
+    sb->toplam_inode = 128;
+    sb->kok_inode = 1;
+
+    uint64_t blk = 1;
+    sb->blok_bitmap_bas = blk;
+    blk = blk + 1;
+    sb->inode_bitmap_bas = blk;
+    blk = blk + 1;
+    uint64_t inode_blok = (sb->toplam_inode * ALTAYFS_INODE_BOYUT + 511) / 512;
+    sb->inode_tablo_bas = blk;
+    blk = blk + inode_blok;
+    sb->veri_bas = blk;
+
+    uint8_t sifir[ALTAYFS_BLOK_BOYUT];
+    doldur(sifir, 0, ALTAYFS_BLOK_BOYUT);
+    blok_yaz(cihaz, sb->blok_bitmap_bas, sifir);
+    blok_yaz(cihaz, sb->inode_bitmap_bas, sifir);
+    icin (uint64_t b = sb->inode_tablo_bas; b < sb->veri_bas; b++) basla
+        blok_yaz(cihaz, b, sifir);
+    bitir
+
+    icin (uint64_t b = 0; b < sb->veri_bas; b++) basla
+        bitmap_ayarla(&fs, sb->blok_bitmap_bas, b, 1);
+    bitir
+
+    uint8_t sb_buf[ALTAYFS_BLOK_BOYUT];
+    doldur(sb_buf, 0, ALTAYFS_BLOK_BOYUT);
+    kopyala(sb_buf, sb, buyukluk(*sb));
+    blok_yaz(cihaz, 0, sb_buf);
+
+    altayfs_inode_t kok;
+    doldur(&kok, 0, buyukluk(kok));
+    kok.tip = ALTAYFS_TIP_DIZIN;
+    kok.baglanti = 1;
+    inode_yaz(&fs, sb->kok_inode, &kok);
+    bitmap_ayarla(&fs, sb->inode_bitmap_bas, 0, 1);
+    bitmap_ayarla(&fs, sb->inode_bitmap_bas, sb->kok_inode, 1);
+
+    altayfs_inode_t d;
+    inode_oku(&fs, sb->kok_inode, &d);
+    uint64_t blk0 = blok_tahsis(&fs);
+    d.dogrudan[0] = blk0;
+    d.boyut = ALTAYFS_BLOK_BOYUT;
+    inode_yaz(&fs, sb->kok_inode, &d);
+    dizin_ekle(&fs, sb->kok_inode, ".", sb->kok_inode, ALTAYFS_TIP_DIZIN);
+    dizin_ekle(&fs, sb->kok_inode, "..", sb->kok_inode, ALTAYFS_TIP_DIZIN);
+
+    don &fs;
+bitir
+
+altayfs_t* altayfs_baslat(blok_cihaz_t* cihaz) basla
+    statik altayfs_t fs;
+    fs.cihaz = cihaz;
+    uint8_t buf[ALTAYFS_BLOK_BOYUT];
+    eger (blok_oku(cihaz, 0, buf) != 0) basla
+        don BOS;
+    bitir
+    kopyala(&fs.sb, buf, buyukluk(fs.sb));
+    eger (fs.sb.sihir != ALTAYFS_SIHIR) basla
+        don BOS;
+    bitir
+    don &fs;
+bitir
