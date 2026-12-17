@@ -1,6 +1,7 @@
 .DEFAULT_GOAL := all
 
 CC = gcc
+FAKEROOT ?= sudo
 LD = ld
 OBJCOPY = objcopy
 CFLAGS = -ffreestanding -O2 -Wall -Wextra -mno-red-zone -mcmodel=kernel -Iinclude
@@ -73,4 +74,14 @@ calistir: $(ISO)
 temizle:
 	rm -rf $(BUILD_DIR)
 
-.PHONY: all menuconfig calistir temizle
+
+tools:
+	@if [ ! -d TurkishC ]; then \
+		git clone https://github.com/mehmetdemir-tr/TurkishC; \
+	fi
+	cd TurkishC && cp turkishc.h /tmp/ && gcc -x c turkishc.turkc -o turkishc
+	$(FAKEROOT) cp TurkishC/turkishc /usr/bin/turkishc
+	sudo dnf install gcc binutils make git python3 qemu-system-x86_64 grub2-pc grub2-pc-modules grub2-tools mtools xorriso
+
+
+.PHONY: all menuconfig calistir temizle tools
