@@ -18,9 +18,11 @@ struct blok_cihaz {
 
 // 512 Baytlık
 int blok_oku(blok_cihaz_t* cihaz, uint64_t lba, void* tampon);
-int blok_yaz(blok_cihaz_t* cihaz, uint64_t lba, const void* tampon);
+int blok_yaz(blok_cihaz_t* cihaz, uint64_t lba, void* tampon);
 
 void blok_onbellek_temizle(blok_cihaz_t* cihaz);
 void blok_onbellek_sifirla(void);
+
+blok_cihaz_t* ramdisk_olustur(void);
 
 #endif

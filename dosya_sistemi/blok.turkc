@@ -76,7 +76,7 @@ tamsayi blok_yaz(blok_cihaz_t* cihaz, uint64_t lba, bosluk* tampon) basla
         g->lba     = lba; 
         g->cihaz   = cihaz;
     bitir
-    kopyala(tampon, g->veri, BLOK_BOYUT);
+    kopyala(g->veri, tampon, BLOK_BOYUT); 
     g->kirli = 1;
     girdi_yasi[g - onbellek] = ++yas_sayaci;
     don 0;

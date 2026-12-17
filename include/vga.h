@@ -21,7 +21,8 @@ enum VGARenk {
 };
 
 uint8_t vga_renk_olustur(enum VGARenk yazi, enum VGARenk arkaplan);
-void ekrani_temizle(void);
-void yazdirk(const char* metin, uint8_t renk);
+void ekrani_temizle(void); // <-- Ekranı temizler
+void yazdirk(const char* metin, uint8_t renk); // <-- Metin yazdırır
+void syazdirk(uint64_t deger, uint8_t renk); // <-- Sayı yazdırır
 
 #endif

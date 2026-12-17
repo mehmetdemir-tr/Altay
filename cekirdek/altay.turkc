@@ -4,6 +4,8 @@ dahilet "vga.h"
 dahilet "vfs.h"
 dahilet "tar.h"
 dahilet "altay_config.h"
+dahilet "altayfs.h"
+dahilet "blok.h"
 
 turtanimi bosluk (*ProgramGiris)(bosluk);
 
@@ -24,6 +26,7 @@ bosluk ana_fonksiyon(uint64_t multiboot_bilgi_adresi) basla
     bitir
     yoksa eger (kok == BOS) basla
         yazdirk("Add .tar to GRUB! (/init not found)\n", hata_renk);
+        yazdirk("Using AltayFS (temporary) on RAM..\n", bilgi_renk);
     bitir
     yoksa basla
         vfs_baslat(kok);
@@ -47,6 +50,28 @@ bosluk ana_fonksiyon(uint64_t multiboot_bilgi_adresi) basla
         bitir
         yoksa basla
             yazdirk("[ Uh oh ] /init not found!\n", hata_renk);
+        bitir
+    bitir
+
+    blok_cihaz_t* disk = ramdisk_olustur();
+    altayfs_t* afs = altayfs_bicimlendir(disk);
+    eger (afs != BOS) basla
+        afs = altayfs_baslat(disk);
+        eger (afs != BOS) basla
+            yazdirk("[ OK ] RAM disk activated. (AltayFS)\n", durum_renk);
+
+            altayfs_olustur(afs, "/merhaba.txt", ALTAYFS_TIP_DOSYA);
+            uint64_t ino = altayfs_yol_coz(afs, "/merhaba.txt");
+            altayfs_yaz(afs, ino, 0, 14, "Hello world!");
+
+            karakter okunan[64];
+            int64_t n = altayfs_oku(afs, ino, 0, 63, okunan);
+            eger (n > 0) basla
+                okunan[n] = '\0';
+                yazdirk("[ OK ] okunan: ", durum_renk);
+                yazdirk(okunan, bilgi_renk);
+                yazdirk("\n", bilgi_renk);
+            bitir
         bitir
     bitir
 
