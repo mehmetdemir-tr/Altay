@@ -34,9 +34,9 @@ AI has been used for;
 - organizing the codebase
 
 ## Screenshots:
-<img src=dokumantasyon/resimler/kernelpanic.png> Kernel Panic</img>
+<img src=dokumantasyon/resimler/kernelpanic.png><p></p></img>
 
-<img src=dokumantasyon/resimler/boot.png/>Boot</img>
+<img src=dokumantasyon/resimler/boot.png/></img>
 
 ## License
 
