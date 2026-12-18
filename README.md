@@ -73,7 +73,8 @@ On Fedora:
 
 ```bash
 sudo dnf install gcc binutils make git python3 qemu-system-x86_64 \
-    grub2-pc grub2-pc-modules grub2-tools mtools xorriso
+    grub2-pc grub2-pc-modules grub2-tools grub2-extra-tools mtools xorriso \
+    qemu-ui-gtk qemu-ui-sdl
 ```
 
 On Debian/Ubuntu the equivalent packages are typically `build-essential`, `git`,
