@@ -1,0 +1,103 @@
+dahilet "surec.h"
+dahilet "vmm.h"
+
+dis bosluk tss_rsp0_guncelle(uint64_t yeni_rsp0);
+
+statik pcb_t surec_tablosu[MAKS_SUREC];
+statik int64_t aktif_indeks = 0;
+statik int64_t sonraki_pid = 1;
+statik uint8_t surec_yiginlari[MAKS_SUREC * CEKIRDEK_YIGIN_BOYUTU] __attribute__((aligned(16)));
+
+statik bosluk fd_tablosu_baslat(pcb_t* p) basla
+    icin (tamsayi i = 0; i < MAKS_ACIK_DOSYA; i++) basla
+        p->fd_tablo[i].tip = FD_TIP_BOS;
+        p->fd_tablo[i].kip = 0;
+        p->fd_tablo[i].dugum = BOS;
+        p->fd_tablo[i].boru = BOS;
+        p->fd_tablo[i].konum = 0;
+    bitir
+    p->fd_tablo[0].tip = FD_TIP_KONSOL;
+    p->fd_tablo[0].kip = 1;
+    p->fd_tablo[1].tip = FD_TIP_KONSOL;
+    p->fd_tablo[1].kip = 2;
+    p->fd_tablo[2].tip = FD_TIP_KONSOL;
+    p->fd_tablo[2].kip = 2;
+bitir
+
+bosluk zamanlayici_baslat(bosluk) basla
+    icin (tamsayi i = 0; i < MAKS_SUREC; i++) basla
+        surec_tablosu[i].durum = SUREC_BOS;
+        surec_tablosu[i].pid = 0;
+    bitir
+
+    surec_tablosu[0].pid = 0;
+    surec_tablosu[0].ebeveyn_pid = 0;
+    surec_tablosu[0].durum = SUREC_CALISIYOR;
+    surec_tablosu[0].cr3 = vmm_mevcut_cr3();
+    fd_tablosu_baslat(&surec_tablosu[0]);
+    aktif_indeks = 0;
+bitir
+
+pcb_t* aktif_surec_al(bosluk) basla
+    don &surec_tablosu[aktif_indeks];
+bitir
+
+uint64_t zamanlayici_tik(uint64_t mevcut_rsp) basla
+    surec_tablosu[aktif_indeks].cekirdek_rsp = mevcut_rsp;
+    eger (surec_tablosu[aktif_indeks].durum == SUREC_CALISIYOR) basla
+        surec_tablosu[aktif_indeks].durum = SUREC_HAZIR;
+    bitir
+
+    int64_t secilen = aktif_indeks;
+    icin (tamsayi i = 1; i <= MAKS_SUREC; i++) basla
+        int64_t aday = (aktif_indeks + i) % MAKS_SUREC;
+        eger (surec_tablosu[aday].durum == SUREC_HAZIR) basla
+            secilen = aday;
+            kir;
+        bitir
+    bitir
+
+    aktif_indeks = secilen;
+    surec_tablosu[aktif_indeks].durum = SUREC_CALISIYOR;
+
+    eger (surec_tablosu[aktif_indeks].cekirdek_yigin_taban != 0) basla
+        tss_rsp0_guncelle(surec_tablosu[aktif_indeks].cekirdek_yigin_taban);
+    bitir
+
+    eger (vmm_mevcut_cr3() != surec_tablosu[aktif_indeks].cr3) basla
+        vmm_cr3_yukle(surec_tablosu[aktif_indeks].cr3);
+    bitir
+
+    don surec_tablosu[aktif_indeks].cekirdek_rsp;
+bitir
+
+int64_t surec_olustur(uint64_t giris, uint64_t kullanici_yigin, uint64_t cr3, int64_t ebeveyn_pid) basla
+    icin (tamsayi i = 1; i < MAKS_SUREC; i++) basla
+        eger (surec_tablosu[i].durum == SUREC_BOS) basla
+            uint64_t yigin_ust = (uint64_t)surec_yiginlari + (i + 1) * CEKIRDEK_YIGIN_BOYUTU;
+            uint64_t cerceve_adresi = (yigin_ust - buyukluk(cpu_baglami_t)) & ~0xFULL;
+            cpu_baglami_t* cerceve = (cpu_baglami_t*)cerceve_adresi;
+            uint8_t* p = (uint8_t*)cerceve;
+            icin (tamsayi j = 0; j < buyukluk(cpu_baglami_t); j++) basla
+                p[j] = 0;
+            bitir
+
+            cerceve->rip = giris;
+            cerceve->cs = 0x23;
+            cerceve->rflags = 0x202;
+            cerceve->rsp = kullanici_yigin;
+            cerceve->ss = 0x1B;
+
+            surec_tablosu[i].pid = sonraki_pid++;
+            surec_tablosu[i].ebeveyn_pid = ebeveyn_pid;
+            surec_tablosu[i].durum = SUREC_HAZIR;
+            surec_tablosu[i].cikis_kodu = 0;
+            surec_tablosu[i].cr3 = cr3;
+            surec_tablosu[i].cekirdek_yigin_taban = yigin_ust;
+            surec_tablosu[i].cekirdek_rsp = cerceve_adresi;
+            fd_tablosu_baslat(&surec_tablosu[i]);
+            don surec_tablosu[i].pid;
+        bitir
+    bitir
+    don -1;
+bitir

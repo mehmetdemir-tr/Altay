@@ -19,7 +19,7 @@ UZUN CHECKSUM
 BOLUM BOS_VERI
 HIZA 16
 stack_bottom:
-YER_AYIR 16384
+YER_AYIR 65536
 stack_top:
 
 HIZA 4096
@@ -41,14 +41,19 @@ METIN_SONLU "Altay: No CPUID support."
 msg_no_longmode:
 METIN_SONLU "Altay: There is no 64-bit long mode support."
 
-HIZA 8
 gdt64:
-DORTLU 0x0000000000000000 // null, 0x00
-DORTLU 0x00209A0000000000 // exec/read, 0x08
-DORTLU 0x0000920000000000 // read/write 0x10
+    DORTLU 0x0000000000000000 // 0x00: Null
+    DORTLU 0x00209A0000000000 // 0x08: Kernel Code
+    DORTLU 0x0000920000000000 // 0x10: Kernel Data
+    DORTLU 0x0000F20000000000 // 0x18: User Data
+    DORTLU 0x0020FA0000000000 // 0x20: User Code
+GENEL gdt64_tss
+gdt64_tss:
+    DORTLU 0x0000000000000000
+    DORTLU 0x0000000000000000
 gdt64_ptr:
-KELIME . - gdt64 - 1
-DORTLU gdt64
+    KELIME . - gdt64 - 1
+    DORTLU gdt64
 
 // 32 bit entry
 BOLUM KOD_BOLUMU
@@ -121,11 +126,11 @@ BOYUT check_long_mode, . - check_long_mode
 TIP setup_paging, @function
 setup_paging:
     TASI YAZMAC_A32, OFFSET pdpt_table
-    VEYA YAZMAC_A32, 0x3
+    VEYA YAZMAC_A32, 0x7
     TASI [pml4_table], YAZMAC_A32
 
     TASI YAZMAC_A32, OFFSET pd_table
-    VEYA YAZMAC_A32, 0x3
+    VEYA YAZMAC_A32, 0x7
     TASI [pdpt_table], YAZMAC_A32
 
     TASI edi, OFFSET pd_table
@@ -136,6 +141,10 @@ setup_paging:
     TOPLA YAZMAC_B32, 0x200000
     TOPLA edi, 8
     DONGU 1b
+
+    TASI edi, OFFSET pd_table
+    VEYA dword ptr [edi + 16], 0x4
+    VEYA dword ptr [edi + 24], 0x4
     DON
 BOYUT setup_paging, . - setup_paging
 

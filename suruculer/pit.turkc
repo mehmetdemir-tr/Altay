@@ -1,0 +1,21 @@
+dahilet "pit.h"
+dahilet "port.h"
+
+statik degisken uint64_t sistem_tik = 0;
+
+bosluk pit_baslat(uint32_t frekans_hz) basla
+    eger (frekans_hz == 0) frekans_hz = 100;
+    uint32_t bolen = 1193182 / frekans_hz;
+
+    port_yaz8(0x43, 0x36);
+    port_yaz8(0x40, (uint8_t)(bolen & 0xFF));
+    port_yaz8(0x40, (uint8_t)((bolen >> 8) & 0xFF));
+bitir
+
+uint64_t pit_tik_sayisi(bosluk) basla
+    don sistem_tik;
+bitir
+
+bosluk pit_kesici_artir(bosluk) basla
+    sistem_tik++;
+bitir

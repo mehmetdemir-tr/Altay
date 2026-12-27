@@ -1,5 +1,5 @@
 SECTIONS {
-    . = 0;
+    . = 0x400000;
     .text : {
         *(.text.entry)
         *(.text*)

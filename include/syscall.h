@@ -21,7 +21,7 @@ typedef struct syscall_cercevesi {
 
 void syscall_baslat(void);
 int64_t syscall_listesi(syscall_cercevesi_t* c);
-int64_t sys_calistir(void (*giris)(void));
+int64_t sys_calistir(uint64_t giris, uint64_t yigin);
 int64_t sys_dosya_calistir(const char* yol, const char* const* argv);
 
 
@@ -110,10 +110,22 @@ static inline int64_t sys_execve(const char* yol, const char* const* argv)
 }
 
 #define SYS_DIZIN_OKU 10
+#define SYS_PIPE 11
+#define SYS_DUP2 12
 
 static inline int64_t sys_dizin_oku(const char* yol, uint32_t indeks, char* isim_tampon)
 {
     return sys_cagri6(SYS_DIZIN_OKU, (uint64_t)yol, (uint64_t)indeks, (uint64_t)isim_tampon, 0, 0, 0);
+}
+
+static inline int64_t sys_pipe(int32_t* fds)
+{
+    return sys_cagri6(SYS_PIPE, (uint64_t)fds, 0, 0, 0, 0, 0);
+}
+
+static inline int64_t sys_dup2(int64_t eski_fd, int64_t yeni_fd)
+{
+    return sys_cagri6(SYS_DUP2, (uint64_t)eski_fd, (uint64_t)yeni_fd, 0, 0, 0, 0);
 }
 
 

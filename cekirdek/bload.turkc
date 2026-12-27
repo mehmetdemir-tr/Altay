@@ -3,6 +3,9 @@ dahilet <stddef.h>
 dahilet "vfs.h"
 dahilet "syscall.h"
 dahilet "vga.h"
+dahilet "pmm.h"
+dahilet "vmm.h"
+dahilet "surec.h"
 
 tanimla PROGRAM_TABAN_ADRESI 0x400000ULL
 tanimla GECICI_TAMPON_ADRESI 0x800000ULL
@@ -10,6 +13,11 @@ tanimla MAKS_PROGRAM_BOYUTU  0x200000ULL
 
 uint64_t son_program_argc = 0;
 uint64_t son_program_argv = 0;
+statik tamsayi program_derinligi = 0;
+
+dis uint64_t tss_rsp0_al(bosluk);
+dis bosluk tss_rsp0_ayarla(uint64_t rsp0);
+dis uint64_t tss_kullanici_yigini_ust(uint64_t seviye);
 
 turtanimi yapi __attribute__((packed)) basla
     uint8_t  e_ident[16];
@@ -58,15 +66,26 @@ statik tamsayi elf64_mi(sabit uint8_t* veri, boyut boyut_val) basla
     don (veri[0] == 0x7F && veri[1] == 'E' && veri[2] == 'L' && veri[3] == 'F' && veri[4] == 2);
 bitir
 
+statik bosluk sanal_aralik_ayir(uint64_t* pml4, uint64_t baslangic, uint64_t boyut_bayt) basla
+    uint64_t ilk_sayfa = baslangic & ~0xFFFULL;
+    uint64_t son_adres = baslangic + boyut_bayt;
+    uint64_t bayrak = SAYFA_MEVCUT | SAYFA_YAZILIR | SAYFA_KULLANICI;
+
+    icin (uint64_t addr = ilk_sayfa; addr < son_adres; addr += SAYFA_BOYUTU) basla
+        uint64_t fiz = pmm_sayfa_ayir();
+        eger (fiz != 0) basla
+            vmm_sayfa_esle(pml4, addr, fiz, bayrak);
+        bitir
+    bitir
+bitir
+
 int64_t sys_dosya_calistir(sabit karakter* yol, sabit karakter* sabit* argv) basla
     eger (yol == BOS) don -1;
 
     uint8_t hata_renk = vga_renk_olustur(RENK_ACIK_KIRMIZI, RENK_SIYAH);
 
     vfs_dugum_t* dugum = vfs_yol_coz(yol);
-    eger (dugum == BOS) basla
-        don -1;
-    bitir
+    eger (dugum == BOS) don -1;
 
     boyut dosya_boyutu = dugum->boyut;
     eger (dosya_boyutu == 0 || dosya_boyutu > MAKS_PROGRAM_BOYUTU) basla
@@ -81,7 +100,36 @@ int64_t sys_dosya_calistir(sabit karakter* yol, sabit karakter* sabit* argv) bas
 
     eger (okunan != dosya_boyutu) don -1;
 
+    uint64_t* yeni_pml4 = vmm_yeni_adres_alani_olustur();
+    eger (yeni_pml4 == BOS) don -1;
+    sanal_aralik_ayir(yeni_pml4, PROGRAM_TABAN_ADRESI, 0x100000ULL);
+    sanal_aralik_ayir(yeni_pml4, 0x7C0000ULL, 0x22000ULL);
+
     uint64_t giris_adresi = PROGRAM_TABAN_ADRESI;
+
+    eger (elf64_mi(gecici_tampon, dosya_boyutu)) basla
+        Elf64_Ehdr* ehdr = (Elf64_Ehdr*)gecici_tampon;
+        Elf64_Phdr* phdr = (Elf64_Phdr*)(gecici_tampon + ehdr->e_phoff);
+
+        icin (uint16_t i = 0; i < ehdr->e_phnum; i++) basla
+            eger (phdr[i].p_type == PT_LOAD) basla
+                sanal_aralik_ayir(yeni_pml4, phdr[i].p_vaddr, phdr[i].p_memsz);
+            bitir
+        bitir
+        giris_adresi = ehdr->e_entry;
+    bitir yoksa basla
+        sanal_aralik_ayir(yeni_pml4, PROGRAM_TABAN_ADRESI, dosya_boyutu);
+        giris_adresi = PROGRAM_TABAN_ADRESI;
+    bitir
+
+    uint64_t eski_cr3 = vmm_mevcut_cr3();
+    pcb_t* aktif_pcb = aktif_surec_al();
+    uint64_t eski_pcb_cr3 = eski_cr3;
+    eger (aktif_pcb != BOS) basla
+        eski_pcb_cr3 = aktif_pcb->cr3;
+        aktif_pcb->cr3 = (uint64_t)yeni_pml4;
+    bitir
+    vmm_cr3_yukle((uint64_t)yeni_pml4);
 
     eger (elf64_mi(gecici_tampon, dosya_boyutu)) basla
         Elf64_Ehdr* ehdr = (Elf64_Ehdr*)gecici_tampon;
@@ -93,16 +141,13 @@ int64_t sys_dosya_calistir(sabit karakter* yol, sabit karakter* sabit* argv) bas
                 sabit uint8_t* kaynak = gecici_tampon + phdr[i].p_offset;
 
                 bellek_kopyala(hedef, kaynak, (boyut)phdr[i].p_filesz);
-
                 eger (phdr[i].p_memsz > phdr[i].p_filesz) basla
                     bellek_sifirla(hedef + phdr[i].p_filesz, (boyut)(phdr[i].p_memsz - phdr[i].p_filesz));
                 bitir
             bitir
         bitir
-        giris_adresi = ehdr->e_entry;
     bitir yoksa basla
         bellek_kopyala((uint8_t*)PROGRAM_TABAN_ADRESI, gecici_tampon, dosya_boyutu);
-        giris_adresi = PROGRAM_TABAN_ADRESI;
     bitir
 
     uint64_t kopya_alan = 0x7E0000ULL;
@@ -123,14 +168,27 @@ int64_t sys_dosya_calistir(sabit karakter* yol, sabit karakter* sabit* argv) bas
     bitir
     hedef_argv[argc] = BOS;
 
-    __asm__ degisken (
-        "mov %0, %%rdi\n\t"
-        "mov %1, %%rsi\n\t"
-        :
-        : "r"((uint64_t)argc), "r"((uint64_t)hedef_argv)
-        : "rdi", "rsi"
-    );
     son_program_argc = (uint64_t)argc;
     son_program_argv = (uint64_t)hedef_argv;
-    don sys_calistir((bosluk (*)(bosluk))giris_adresi);
+
+    uint64_t eski_rsp0 = tss_rsp0_al();
+    uint64_t yeni_rsp0 = tss_kullanici_yigini_ust((uint64_t)program_derinligi);
+    eger (yeni_rsp0 != 0) basla
+        tss_rsp0_ayarla(yeni_rsp0);
+        program_derinligi++;
+    bitir
+
+    int64_t sonuc = sys_calistir(giris_adresi, 0x7DF000ULL);
+
+    eger (yeni_rsp0 != 0) basla
+        program_derinligi--;
+        tss_rsp0_ayarla(eski_rsp0);
+    bitir
+    eger (aktif_pcb != BOS) basla
+        aktif_pcb->cr3 = eski_pcb_cr3;
+    bitir
+    vmm_cr3_yukle(eski_cr3);
+    vmm_adres_alani_yok_et(yeni_pml4);
+
+    don sonuc;
 bitir

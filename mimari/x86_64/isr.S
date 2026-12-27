@@ -70,6 +70,9 @@ isr_ortak_saplama:
     YIGINA_AT YAZMAC_15
 
     TASI rdi, rsp
+    TASI ax, 0x10
+    TASI ds, ax
+    TASI es, ax
     CAGIR istisna_isleyici
 
     YIGINDAN_AL YAZMAC_15
@@ -106,7 +109,13 @@ syscall_giris:
     YIGINA_AT YAZMAC_SI
     YIGINA_AT YAZMAC_DI
     YIGINA_AT YAZMAC_A
+
     TASI YAZMAC_DI, YIGIN_UC
+
+    TASI ax, 0x10 
+    TASI ds, ax
+    TASI es, ax
+
     YIGINA_AT YIGIN_TABAN
     TASI YIGIN_TABAN, YIGIN_UC
     VE YIGIN_UC, -16
@@ -121,6 +130,13 @@ syscall_giris:
     YIGINDAN_AL YAZMAC_10
     YIGINDAN_AL YAZMAC_8
     YIGINDAN_AL YAZMAC_9
+
+    YIGINA_AT YAZMAC_A
+    TASI ax, 0x1B
+    TASI ds, ax
+    TASI es, ax
+    YIGINDAN_AL YAZMAC_A
+
     iretq
 
 HARICI son_program_argc
@@ -139,18 +155,44 @@ sys_calistir:
     ADRES_YUKLE YAZMAC_A, [rip + .Lsys_geri]
     TASI qword ptr [rip + syscall_geri_rip], YAZMAC_A
 
-    TASI YAZMAC_A, YAZMAC_DI
+    TASI YAZMAC_10, YAZMAC_DI
+    TASI YAZMAC_11, YAZMAC_SI
+
+    TASI ax, 0x1B
+    TASI ds, ax
+    TASI es, ax
+    TASI fs, ax
+    TASI gs, ax
+
+    TASI YAZMAC_A, 0x1B
+    YIGINA_AT YAZMAC_A
+    YIGINA_AT YAZMAC_11
+    pushfq
+    YIGINDAN_AL YAZMAC_A
+    VEYA YAZMAC_A, 0x200
+    YIGINA_AT YAZMAC_A
+    TASI YAZMAC_A, 0x23
+    YIGINA_AT YAZMAC_A
+    YIGINA_AT YAZMAC_10
+
     TASI YAZMAC_DI, qword ptr [rip + son_program_argc]
     TASI YAZMAC_SI, qword ptr [rip + son_program_argv]
 
-    CAGIR YAZMAC_A
-    OZEL_VEYA YAZMAC_A32, YAZMAC_A32
+    iretq
+
 .Lsys_geri:
+    TASI ax, 0x10
+    TASI ds, ax
+    TASI es, ax
+    TASI fs, ax
+    TASI gs, ax
+
     YIGINDAN_AL qword ptr [rip + syscall_geri_rip]
     YIGINDAN_AL qword ptr [rip + syscall_geri_rsp]
 
     YIGINDAN_AL YIGIN_TABAN
     DON
+
 
 GENEL sys_cikis_atla
 TIP sys_cikis_atla, @function
@@ -159,6 +201,97 @@ sys_cikis_atla:
     TASI YIGIN_UC, qword ptr [rip + syscall_geri_rsp]
     TASI YAZMAC_C, qword ptr [rip + syscall_geri_rip]
     ATLA YAZMAC_C
+
+HARICI zamanlayici_tik
+HARICI pit_kesici_artir
+
+GENEL irq0_giris
+TIP irq0_giris, @function
+irq0_giris:
+    cmp qword ptr [rsp + 8], 0x08
+    je .Lirq0_cekirdek
+
+    YIGINA_AT YAZMAC_A
+    YIGINA_AT YAZMAC_B
+    YIGINA_AT YAZMAC_C
+    YIGINA_AT YAZMAC_D
+    YIGINA_AT YAZMAC_SI
+    YIGINA_AT YAZMAC_DI
+    YIGINA_AT YIGIN_TABAN
+    YIGINA_AT YAZMAC_8
+    YIGINA_AT YAZMAC_9
+    YIGINA_AT YAZMAC_10
+    YIGINA_AT YAZMAC_11
+    YIGINA_AT YAZMAC_12
+    YIGINA_AT YAZMAC_13
+    YIGINA_AT YAZMAC_14
+    YIGINA_AT YAZMAC_15
+
+    TASI YAZMAC_DI, YIGIN_UC
+    CAGIR pit_kesici_artir
+    TASI YAZMAC_DI, YIGIN_UC
+    CAGIR zamanlayici_tik
+    TASI YIGIN_UC, YAZMAC_A
+
+    TASI al, 0x20
+    out 0x20, al
+
+    YIGINDAN_AL YAZMAC_15
+    YIGINDAN_AL YAZMAC_14
+    YIGINDAN_AL YAZMAC_13
+    YIGINDAN_AL YAZMAC_12
+    YIGINDAN_AL YAZMAC_11
+    YIGINDAN_AL YAZMAC_10
+    YIGINDAN_AL YAZMAC_9
+    YIGINDAN_AL YAZMAC_8
+    YIGINDAN_AL YIGIN_TABAN
+    YIGINDAN_AL YAZMAC_DI
+    YIGINDAN_AL YAZMAC_SI
+    YIGINDAN_AL YAZMAC_D
+    YIGINDAN_AL YAZMAC_C
+    YIGINDAN_AL YAZMAC_B
+    YIGINDAN_AL YAZMAC_A
+
+    iretq
+
+.Lirq0_cekirdek:
+    YIGINA_AT YAZMAC_A
+    YIGINA_AT YAZMAC_B
+    YIGINA_AT YAZMAC_C
+    YIGINA_AT YAZMAC_D
+    YIGINA_AT YAZMAC_SI
+    YIGINA_AT YAZMAC_DI
+    YIGINA_AT YIGIN_TABAN
+    YIGINA_AT YAZMAC_8
+    YIGINA_AT YAZMAC_9
+    YIGINA_AT YAZMAC_10
+    YIGINA_AT YAZMAC_11
+    YIGINA_AT YAZMAC_12
+    YIGINA_AT YAZMAC_13
+    YIGINA_AT YAZMAC_14
+    YIGINA_AT YAZMAC_15
+
+    CAGIR pit_kesici_artir
+    TASI al, 0x20
+    out 0x20, al
+
+    YIGINDAN_AL YAZMAC_15
+    YIGINDAN_AL YAZMAC_14
+    YIGINDAN_AL YAZMAC_13
+    YIGINDAN_AL YAZMAC_12
+    YIGINDAN_AL YAZMAC_11
+    YIGINDAN_AL YAZMAC_10
+    YIGINDAN_AL YAZMAC_9
+    YIGINDAN_AL YAZMAC_8
+    YIGINDAN_AL YIGIN_TABAN
+    YIGINDAN_AL YAZMAC_DI
+    YIGINDAN_AL YAZMAC_SI
+    YIGINDAN_AL YAZMAC_D
+    YIGINDAN_AL YAZMAC_C
+    YIGINDAN_AL YAZMAC_B
+    YIGINDAN_AL YAZMAC_A
+
+    iretq
 
 HARICI klavye_kesici
 GENEL irq1_giris

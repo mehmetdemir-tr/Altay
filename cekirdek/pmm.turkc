@@ -1,0 +1,57 @@
+dahilet "pmm.h"
+
+statik bosluk bit_kur(uint64_t bit) basla
+    uint8_t* bm = (uint8_t*)0xA00000;
+    bm[bit >> 3] = bm[bit >> 3] | (1 << (bit & 7));
+bitir
+
+statik bosluk bit_temizle(uint64_t bit) basla
+    uint8_t* bm = (uint8_t*)0xA00000;
+    bm[bit >> 3] = bm[bit >> 3] & ~(1 << (bit & 7));
+bitir
+
+statik tamsayi bit_test(uint64_t bit) basla
+    uint8_t* bm = (uint8_t*)0xA00000;
+    don (bm[bit >> 3] & (1 << (bit & 7))) != 0;
+bitir
+
+bosluk pmm_baslat(uint64_t toplam_ram_bayt) basla
+    (bosluk)toplam_ram_bayt;
+    uint8_t* bm = (uint8_t*)0xA00000;
+    icin (uint64_t i = 0; i < 16384; i++) basla
+        bm[i] = 0;
+    bitir
+    icin (uint64_t s = 0; s < 4096; s++) basla
+        bit_kur(s);
+    bitir
+bitir
+
+uint64_t pmm_sayfa_ayir(bosluk) basla
+    icin (uint64_t s = 4096; s < 131072; s++) basla
+        eger (!bit_test(s)) basla
+            bit_kur(s);
+            uint64_t adres = s * 4096;
+            uint64_t* p = (uint64_t*)adres;
+            icin (uint64_t i = 0; i < 512; i++) basla
+                p[i] = 0;
+            bitir
+            don adres;
+        bitir
+    bitir
+    don 0;
+bitir
+
+bosluk pmm_sayfa_serbest_birak(uint64_t fiziksel_adres) basla
+    uint64_t s = fiziksel_adres / 4096;
+    eger (s >= 4096 && s < 131072) basla
+        bit_temizle(s);
+    bitir
+bitir
+
+uint64_t pmm_bos_sayfa_sayisi(bosluk) basla
+    uint64_t bos = 0;
+    icin (uint64_t s = 4096; s < 131072; s++) basla
+        eger (!bit_test(s)) bos++;
+    bitir
+    don bos;
+bitir

@@ -1,0 +1,83 @@
+dahilet "surec.h"
+dahilet "pmm.h"
+dahilet <stddef.h>
+
+int64_t boru_olustur(int32_t* fds) basla
+    pcb_t* p = aktif_surec_al();
+    eger (p == BOS || fds == BOS) don -1;
+
+    int32_t okuma_fd = -1;
+    int32_t yazma_fd = -1;
+
+    icin (int32_t i = 0; i < MAKS_ACIK_DOSYA; i++) basla
+        eger (p->fd_tablo[i].tip == FD_TIP_BOS) basla
+            eger (okuma_fd == -1) okuma_fd = i;
+            yoksa eger (yazma_fd == -1) basla
+                yazma_fd = i;
+                kir;
+            bitir
+        bitir
+    bitir
+
+    eger (okuma_fd == -1 || yazma_fd == -1) don -1;
+
+    uint64_t sayfa = pmm_sayfa_ayir();
+    eger (sayfa == 0) don -1;
+
+    boru_tamponu_t* b = (boru_tamponu_t*)sayfa;
+    b->okuma_konumu = 0;
+    b->yazma_konumu = 0;
+    b->dolu_bayt = 0;
+    b->okuyucu_sayisi = 1;
+    b->yazici_sayisi = 1;
+
+    p->fd_tablo[okuma_fd].tip = FD_TIP_BORU;
+    p->fd_tablo[okuma_fd].kip = 1;
+    p->fd_tablo[okuma_fd].dugum = BOS;
+    p->fd_tablo[okuma_fd].boru = b;
+    p->fd_tablo[okuma_fd].konum = 0;
+
+    p->fd_tablo[yazma_fd].tip = FD_TIP_BORU;
+    p->fd_tablo[yazma_fd].kip = 2;
+    p->fd_tablo[yazma_fd].dugum = BOS;
+    p->fd_tablo[yazma_fd].boru = b;
+    p->fd_tablo[yazma_fd].konum = 0;
+
+    fds[0] = okuma_fd;
+    fds[1] = yazma_fd;
+    don 0;
+bitir
+
+int64_t boru_oku(boru_tamponu_t* b, uint8_t* hedef, boyut uzunluk) basla
+    eger (b == BOS || hedef == BOS) don -1;
+    boyut okunan = 0;
+
+    sirada (okunan < uzunluk) basla
+        sirada (b->dolu_bayt == 0) basla
+            eger (b->yazici_sayisi <= 0) don (int64_t)okunan;
+            __asm__ degisken("sti; hlt");
+        bitir
+
+        hedef[okunan++] = b->veri[b->okuma_konumu];
+        b->okuma_konumu = (b->okuma_konumu + 1) % 4096;
+        b->dolu_bayt--;
+    bitir
+    don (int64_t)okunan;
+bitir
+
+int64_t boru_yaz(boru_tamponu_t* b, sabit uint8_t* kaynak, boyut uzunluk) basla
+    eger (b == BOS || kaynak == BOS) don -1;
+    boyut yazilan = 0;
+
+    sirada (yazilan < uzunluk) basla
+        sirada (b->dolu_bayt == 4096) basla
+            eger (b->okuyucu_sayisi <= 0) don -1;
+            __asm__ degisken("sti; hlt");
+        bitir
+
+        b->veri[b->yazma_konumu] = kaynak[yazilan++];
+        b->yazma_konumu = (b->yazma_konumu + 1) % 4096;
+        b->dolu_bayt++;
+    bitir
+    don (int64_t)yazilan;
+bitir

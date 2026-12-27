@@ -1,0 +1,96 @@
+dahilet "vmm.h"
+dahilet "pmm.h"
+dahilet <stddef.h>
+
+tanimla ADRES_MASKESI 0x000FFFFFFFFFF000ULL
+
+statik uint64_t* alt_tablo_al_veya_olustur(uint64_t* ust_tablo, uint64_t indeks, uint64_t bayraklar) basla
+    eger (ust_tablo == BOS) don BOS;
+    eger (!(ust_tablo[indeks] & SAYFA_MEVCUT)) basla
+        uint64_t yeni_fiz = pmm_sayfa_ayir();
+        eger (yeni_fiz == 0) don BOS;
+        ust_tablo[indeks] = yeni_fiz | bayraklar;
+    bitir yoksa eger (bayraklar & SAYFA_KULLANICI) basla
+        ust_tablo[indeks] |= SAYFA_KULLANICI;
+    bitir
+    don (uint64_t*)(ust_tablo[indeks] & ADRES_MASKESI);
+bitir
+
+bosluk vmm_sayfa_esle(uint64_t* pml4, uint64_t sanal_adres, uint64_t fiziksel, uint64_t bayraklar) basla
+    eger (pml4 == BOS) don;
+    eger (sanal_adres < 0x400000ULL || sanal_adres >= 0x800000ULL) don;
+
+    uint64_t pml4_idx = (sanal_adres >> 39) & 0x1FF;
+    uint64_t pdpt_idx = (sanal_adres >> 30) & 0x1FF;
+    uint64_t pd_idx   = (sanal_adres >> 21) & 0x1FF;
+    uint64_t pt_idx   = (sanal_adres >> 12) & 0x1FF;
+
+    uint64_t ust_bayrak = SAYFA_MEVCUT | SAYFA_YAZILIR | (bayraklar & SAYFA_KULLANICI);
+
+    uint64_t* pdpt = alt_tablo_al_veya_olustur(pml4, pml4_idx, ust_bayrak);
+    eger (pdpt == BOS) don;
+    uint64_t* pd   = alt_tablo_al_veya_olustur(pdpt, pdpt_idx, ust_bayrak);
+    eger (pd == BOS) don;
+    uint64_t* pt   = alt_tablo_al_veya_olustur(pd,   pd_idx,   ust_bayrak);
+    eger (pt == BOS) don;
+
+    pt[pt_idx] = (fiziksel & ADRES_MASKESI) | bayraklar | SAYFA_MEVCUT;
+bitir
+
+uint64_t* vmm_yeni_adres_alani_olustur(bosluk) basla
+    uint64_t pml4_fiz = pmm_sayfa_ayir();
+    uint64_t pdpt_fiz = pmm_sayfa_ayir();
+    uint64_t pd_fiz   = pmm_sayfa_ayir();
+
+    eger (pml4_fiz == 0 || pdpt_fiz == 0 || pd_fiz == 0) don BOS;
+
+    uint64_t* pml4 = (uint64_t*)pml4_fiz;
+    uint64_t* pdpt = (uint64_t*)pdpt_fiz;
+    uint64_t* pd   = (uint64_t*)pd_fiz;
+
+    pml4[0] = pdpt_fiz | SAYFA_MEVCUT | SAYFA_YAZILIR | SAYFA_KULLANICI;
+    pdpt[0] = pd_fiz   | SAYFA_MEVCUT | SAYFA_YAZILIR | SAYFA_KULLANICI;
+
+    icin (uint64_t i = 0; i < 512; i++) basla
+        pd[i] = (i * 0x200000ULL) | SAYFA_MEVCUT | SAYFA_YAZILIR | SAYFA_BUYUK;
+    bitir
+
+    pd[2] = 0;
+    pd[3] = 0;
+
+    don pml4;
+bitir
+
+bosluk vmm_adres_alani_yok_et(uint64_t* pml4) basla
+    eger (pml4 == BOS) don;
+    uint64_t* pdpt = (uint64_t*)(pml4[0] & ADRES_MASKESI);
+    eger (pdpt != BOS) basla
+        uint64_t* pd = (uint64_t*)(pdpt[0] & ADRES_MASKESI);
+        eger (pd != BOS) basla
+            icin (uint64_t pd_idx = 2; pd_idx <= 3; pd_idx++) basla
+                eger (pd[pd_idx] & SAYFA_MEVCUT) basla
+                    uint64_t* pt = (uint64_t*)(pd[pd_idx] & ADRES_MASKESI);
+                    icin (uint64_t pt_idx = 0; pt_idx < 512; pt_idx++) basla
+                        eger (pt[pt_idx] & SAYFA_MEVCUT) basla
+                            pmm_sayfa_serbest_birak(pt[pt_idx] & ADRES_MASKESI);
+                        bitir
+                    bitir
+                    pmm_sayfa_serbest_birak((uint64_t)pt);
+                bitir
+            bitir
+            pmm_sayfa_serbest_birak((uint64_t)pd);
+        bitir
+        pmm_sayfa_serbest_birak((uint64_t)pdpt);
+    bitir
+    pmm_sayfa_serbest_birak((uint64_t)pml4);
+bitir
+
+bosluk vmm_cr3_yukle(uint64_t pml4_fiziksel) basla
+    __asm__ degisken ("mov %0, %%cr3" : : "r"(pml4_fiziksel) : "memory");
+bitir
+
+uint64_t vmm_mevcut_cr3(bosluk) basla
+    uint64_t cr3;
+    __asm__ degisken ("mov %%cr3, %0" : "=r"(cr3));
+    don cr3;
+bitir

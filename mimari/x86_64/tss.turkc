@@ -1,0 +1,60 @@
+dahilet <stdint.h>
+
+turtanimi yapi __attribute__((packed)) basla
+    uint32_t ayrilmis1;
+    uint64_t rsp0;
+    uint64_t rsp1;
+    uint64_t rsp2;
+    uint64_t ayrilmis2;
+    uint64_t ist[7];
+    uint64_t ayrilmis3;
+    uint16_t ayrilmis4;
+    uint16_t iomap_taban;
+bitir tss_yapisi_t;
+
+tanimla KULLANICI_YIGIN_SAYISI 8
+tanimla KULLANICI_YIGIN_BOYUTU 16384
+
+dis uint64_t gdt64_tss[2];
+statik tss_yapisi_t cekirdek_tss;
+statik uint8_t tss_kesme_yigini[8192] __attribute__((aligned(16)));
+statik uint8_t kullanici_yiginlari[KULLANICI_YIGIN_SAYISI * KULLANICI_YIGIN_BOYUTU] __attribute__((aligned(16)));
+
+uint64_t tss_rsp0_al(bosluk) basla
+    don cekirdek_tss.rsp0;
+bitir
+
+bosluk tss_rsp0_ayarla(uint64_t rsp0) basla
+    cekirdek_tss.rsp0 = rsp0;
+bitir
+
+bosluk tss_rsp0_guncelle(uint64_t yeni_rsp0) basla
+    cekirdek_tss.rsp0 = yeni_rsp0;
+bitir
+
+uint64_t tss_kullanici_yigini_ust(uint64_t seviye) basla
+    eger (seviye >= KULLANICI_YIGIN_SAYISI) don 0;
+    don (uint64_t)kullanici_yiginlari + (seviye + 1) * KULLANICI_YIGIN_BOYUTU;
+bitir
+
+bosluk tss_kur(bosluk) basla
+    uint8_t* p = (uint8_t*)&cekirdek_tss;
+    icin (uint64_t i = 0; i < buyukluk(tss_yapisi_t); i++) basla
+        p[i] = 0;
+    bitir
+
+    cekirdek_tss.rsp0 = (uint64_t)&tss_kesme_yigini[8192];
+    cekirdek_tss.iomap_taban = buyukluk(tss_yapisi_t);
+
+    uint64_t taban = (uint64_t)&cekirdek_tss;
+    uint64_t limit = buyukluk(tss_yapisi_t) - 1;
+
+    gdt64_tss[0] = (limit & 0xFFFFULL) |
+                   ((taban & 0xFFFFFFULL) << 16) |
+                   (0x89ULL << 40) |
+                   (((limit >> 16) & 0xFULL) << 48) |
+                   (((taban >> 24) & 0xFFULL) << 56);
+    gdt64_tss[1] = (taban >> 32) & 0xFFFFFFFFULL;
+
+    __asm__ degisken ("ltr %%ax" : : "a"((uint16_t)0x28));
+bitir

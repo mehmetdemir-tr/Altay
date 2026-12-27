@@ -2,16 +2,8 @@ dahilet "syscall.h"
 dahilet "idt.h"
 dahilet "vfs.h"
 dahilet "vga.h"
-
-tanimla MAKS_ACIK_DOSYA 32
-
-turtanimi yapi basla
-    tamsayi acik;
-    vfs_dugum_t* dugum;
-    uint64_t konum;
-bitir fd_girdisi_t;
-
-statik fd_girdisi_t fd_tablo[MAKS_ACIK_DOSYA];
+dahilet "surec.h"
+dahilet "pmm.h"
 
 uint64_t syscall_geri_rsp;
 uint64_t syscall_geri_rip;
@@ -20,6 +12,9 @@ dis bosluk syscall_giris(bosluk);
 dis bosluk sys_cikis_atla(uint64_t kod) __attribute__((noreturn));
 dis int64_t klavye_oku(karakter* hedef, boyut uzunluk);
 dis int64_t sys_dosya_calistir(sabit karakter* yol, sabit karakter* sabit* argv);
+dis int64_t boru_olustur(int32_t* fds);
+dis int64_t boru_oku(boru_tamponu_t* b, uint8_t* hedef, boyut uzunluk);
+dis int64_t boru_yaz(boru_tamponu_t* b, sabit uint8_t* kaynak, boyut uzunluk);
 
 statik bosluk kisa_kopyala(karakter* hedef, sabit karakter* kaynak) basla
     boyut i = 0;
@@ -45,16 +40,18 @@ statik int64_t sys_dizin_oku_uygula(sabit karakter* yol, uint32_t indeks, karakt
     eger (dizin == BOS) don -1;
 
     vfs_dugum_t* girdi = vfs_dizin_oku(dizin, indeks);
-    eger (girdi == BOS) don 0; // Dizin sonu
+    eger (girdi == BOS) don 0;
 
     kisa_kopyala(isim_tampon, girdi->isim);
-    don 1; // Girdi bulundu
+    don 1;
 bitir
 
 statik fd_girdisi_t* fd_bul(int64_t fd) basla
+    pcb_t* p = aktif_surec_al();
+    eger (p == BOS) don BOS;
     eger (fd < 0 || fd >= MAKS_ACIK_DOSYA) don BOS;
-        eger (!fd_tablo[fd].acik) don BOS;
-        don &fd_tablo[fd];
+    eger (p->fd_tablo[fd].tip == FD_TIP_BOS) don BOS;
+    don &p->fd_tablo[fd];
 bitir
 
 statik int64_t sys_yazdir_uygula(sabit karakter* metin, uint8_t renk) basla
@@ -63,7 +60,6 @@ statik int64_t sys_yazdir_uygula(sabit karakter* metin, uint8_t renk) basla
     yazdirk(metin, renk);
     don 0;
 bitir
-
 
 statik int64_t sys_uname_uygula(yapi utsname* u) basla
     eger (u == BOS) don -1;
@@ -76,88 +72,152 @@ statik int64_t sys_uname_uygula(yapi utsname* u) basla
 bitir
 
 statik int64_t sys_ac_uygula(sabit karakter* yol) basla
-    eger (yol == BOS) basla
-        don -1;
-    bitir
+    eger (yol == BOS) don -1;
+    pcb_t* p = aktif_surec_al();
+    eger (p == BOS) don -1;
+
     vfs_dugum_t* dugum = vfs_yol_coz(yol);
-    eger (dugum == BOS) basla
-        don -1;
-    bitir
+    eger (dugum == BOS) don -1;
+
     tamsayi fd = -1;
     icin (tamsayi i = 0; i < MAKS_ACIK_DOSYA; i++) basla
-        eger (!fd_tablo[i].acik) basla
+        eger (p->fd_tablo[i].tip == FD_TIP_BOS) basla
             fd = i;
             kir;
         bitir
     bitir
-    eger (fd < 0) basla
-        don -1;
-    bitir
-    fd_tablo[fd].acik = 1;
-    fd_tablo[fd].dugum = dugum;
-    fd_tablo[fd].konum = 0;
+    eger (fd < 0) don -1;
+
+    p->fd_tablo[fd].tip = FD_TIP_DOSYA;
+    p->fd_tablo[fd].kip = 3;
+    p->fd_tablo[fd].dugum = dugum;
+    p->fd_tablo[fd].boru = BOS;
+    p->fd_tablo[fd].konum = 0;
     vfs_ac(dugum);
     don fd;
 bitir
 
 statik int64_t sys_oku_uygula(int64_t fd, bosluk* tampon, boyut uzunluk) basla
     eger (tampon == BOS) don -1;
-    eger (fd == 0) basla
+    pcb_t* p = aktif_surec_al();
+    eger (p == BOS) don -1;
+    eger (fd < 0 || fd >= MAKS_ACIK_DOSYA) don -1;
+    fd_girdisi_t* g = &p->fd_tablo[fd];
+
+    eger (g->tip == FD_TIP_KONSOL) basla
         don klavye_oku((karakter*)tampon, uzunluk);
     bitir
-    fd_girdisi_t* g = fd_bul(fd);
-    eger (g == BOS || tampon == BOS) basla
-        don -1;
+    yoksa eger (g->tip == FD_TIP_BORU) basla
+        don boru_oku(g->boru, (uint8_t*)tampon, uzunluk);
     bitir
-    boyut n = vfs_oku(g->dugum, (boyut)g->konum, uzunluk, (uint8_t*)tampon);
-    g->konum = g->konum + n;
-    don (int64_t)n;
+    yoksa eger (g->tip == FD_TIP_DOSYA && g->dugum != BOS) basla
+        boyut n = vfs_oku(g->dugum, (boyut)g->konum, uzunluk, (uint8_t*)tampon);
+        g->konum = g->konum + n;
+        don (int64_t)n;
+    bitir
+    don -1;
 bitir
 
 statik int64_t sys_yaz_uygula(int64_t fd, sabit bosluk* tampon, boyut uzunluk) basla
-    fd_girdisi_t* g = fd_bul(fd);
-    eger (g == BOS || tampon == BOS) basla
-        don -1;
+    pcb_t* p = aktif_surec_al();
+    eger (p == BOS || fd < 0 || fd >= MAKS_ACIK_DOSYA || tampon == BOS) don -1;
+    fd_girdisi_t* g = &p->fd_tablo[fd];
+
+    eger (g->tip == FD_TIP_KONSOL) basla
+        sabit karakter* m = (sabit karakter*)tampon;
+        icin (boyut i = 0; i < uzunluk; i++) basla
+            karakter buf[2];
+            buf[0] = m[i];
+            buf[1] = '\0';
+            yazdirk(buf, 0x07);
+        bitir
+        don (int64_t)uzunluk;
     bitir
-    eger (g->dugum->yaz == BOS) basla
-        don -1;
+    yoksa eger (g->tip == FD_TIP_BORU) basla
+        don boru_yaz(g->boru, (sabit uint8_t*)tampon, uzunluk);
     bitir
-    boyut n = vfs_yaz(g->dugum, (boyut)g->konum, uzunluk, (sabit uint8_t*)tampon);
-    g->konum = g->konum + n;
-    don (int64_t)n;
+    yoksa eger (g->tip == FD_TIP_DOSYA && g->dugum != BOS && g->dugum->yaz != BOS) basla
+        boyut n = vfs_yaz(g->dugum, (boyut)g->konum, uzunluk, (sabit uint8_t*)tampon);
+        g->konum += n;
+        don (int64_t)n;
+    bitir
+    don -1;
 bitir
 
 statik int64_t sys_konum_uygula(int64_t fd, uint64_t konum) basla
     fd_girdisi_t* g = fd_bul(fd);
-    eger (g == BOS) basla
-        don -1;
-    bitir
+    eger (g == BOS) don -1;
+    eger (g->tip != FD_TIP_DOSYA) don -1;
     g->konum = konum;
     don (int64_t)g->konum;
 bitir
 
 statik int64_t sys_kapat_uygula(int64_t fd) basla
-    fd_girdisi_t* g = fd_bul(fd);
-    eger (g == BOS) basla
-        don -1;
+    pcb_t* p = aktif_surec_al();
+    eger (p == BOS) don -1;
+    eger (fd < 0 || fd >= MAKS_ACIK_DOSYA) don -1;
+    fd_girdisi_t* g = &p->fd_tablo[fd];
+    eger (g->tip == FD_TIP_BOS) don -1;
+
+    eger (g->tip == FD_TIP_BORU && g->boru != BOS) basla
+        eger (g->kip == 1) basla
+            g->boru->okuyucu_sayisi--;
+        bitir yoksa eger (g->kip == 2) basla
+            g->boru->yazici_sayisi--;
+        bitir
+        eger (g->boru->okuyucu_sayisi <= 0 && g->boru->yazici_sayisi <= 0) basla
+            pmm_sayfa_serbest_birak((uint64_t)g->boru);
+        bitir
     bitir
-    vfs_kapat(g->dugum);
-    g->acik = 0;
+    yoksa eger (g->tip == FD_TIP_DOSYA && g->dugum != BOS) basla
+        vfs_kapat(g->dugum);
+    bitir
+
+    g->tip = FD_TIP_BOS;
+    g->kip = 0;
     g->dugum = BOS;
+    g->boru = BOS;
     g->konum = 0;
     don 0;
 bitir
 
 statik int64_t sys_boyut_uygula(int64_t fd) basla
     fd_girdisi_t* g = fd_bul(fd);
-    eger (g == BOS) basla
-        don -1;
-    bitir
+    eger (g == BOS) don -1;
+    eger (g->tip != FD_TIP_DOSYA || g->dugum == BOS) don -1;
     don (int64_t)g->dugum->boyut;
 bitir
 
 statik int64_t sys_cikis_uygula(int64_t kod) basla
-    sys_cikis_atla((uint64_t)kod);
+    sys_cikis_atla(kod);
+    don kod;
+bitir
+
+statik int64_t sys_dup2_uygula(int64_t eski_fd, int64_t yeni_fd) basla
+    pcb_t* p = aktif_surec_al();
+    eger (p == BOS) don -1;
+    eger (eski_fd < 0 || eski_fd >= MAKS_ACIK_DOSYA) don -1;
+    eger (yeni_fd < 0 || yeni_fd >= MAKS_ACIK_DOSYA) don -1;
+    eger (p->fd_tablo[eski_fd].tip == FD_TIP_BOS) don -1;
+    eger (eski_fd == yeni_fd) don yeni_fd;
+
+    eger (p->fd_tablo[yeni_fd].tip != FD_TIP_BOS) basla
+        sys_kapat_uygula(yeni_fd);
+    bitir
+
+    p->fd_tablo[yeni_fd] = p->fd_tablo[eski_fd];
+    eger (p->fd_tablo[yeni_fd].tip == FD_TIP_BORU && p->fd_tablo[yeni_fd].boru != BOS) basla
+        eger (p->fd_tablo[yeni_fd].kip == 1) basla
+            p->fd_tablo[yeni_fd].boru->okuyucu_sayisi++;
+        bitir yoksa basla
+            p->fd_tablo[yeni_fd].boru->yazici_sayisi++;
+        bitir
+    bitir
+    don yeni_fd;
+bitir
+
+statik int64_t sys_pipe_uygula(bosluk* fds) basla
+    don boru_olustur((int32_t*)fds);
 bitir
 
 int64_t syscall_listesi(syscall_cercevesi_t* c) basla
@@ -173,16 +233,12 @@ int64_t syscall_listesi(syscall_cercevesi_t* c) basla
     kalip SYS_CALISTIR: don sys_dosya_calistir((sabit karakter*)c->a1, (sabit karakter* sabit*)c->a2);
     kalip SYS_UNAME:    don sys_uname_uygula((yapi utsname*)c->a1);
     kalip SYS_DIZIN_OKU: don sys_dizin_oku_uygula((sabit karakter*)c->a1, (uint32_t)c->a2, (karakter*)c->a3);
+    kalip SYS_PIPE:   don sys_pipe_uygula((bosluk*)c->a1);
+    kalip SYS_DUP2:   don sys_dup2_uygula((int64_t)c->a1, (int64_t)c->a2);
     varsayilan:       don -1;
     bitir
 bitir
 
 bosluk syscall_baslat(bosluk) basla
-    icin (tamsayi i = 0; i < MAKS_ACIK_DOSYA; i++) basla
-        fd_tablo[i].acik = 0;
-        fd_tablo[i].dugum = BOS;
-        fd_tablo[i].konum = 0;
-    bitir
-
     idt_kapi_ayarla(0x80, (bosluk*)syscall_giris, 0xEE);
 bitir

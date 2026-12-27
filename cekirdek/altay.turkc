@@ -6,12 +6,19 @@ dahilet "tar.h"
 dahilet "altay_config.h"
 dahilet "altayfs.h"
 dahilet "blok.h"
+dahilet "pmm.h"
 dahilet "syscall.h"
+dahilet "pit.h"
+dahilet "surec.h"
 
 turtanimi bosluk (*ProgramGiris)(bosluk);
 
+dis bosluk tss_kur(bosluk);
+
 bosluk ana_fonksiyon(uint64_t multiboot_bilgi_adresi) basla
     ekrani_temizle();
+    zamanlayici_baslat();
+    pit_baslat(100);
     idt_baslat();
     syscall_baslat();
 
@@ -46,7 +53,9 @@ bosluk ana_fonksiyon(uint64_t multiboot_bilgi_adresi) basla
         vfs_dugum_t* init_dosya = vfs_yol_coz(CONFIG_INIT_PATH);
         eger (init_dosya != BOS && init_dosya->ozel_veri != BOS) basla
             yazdirk("[ OK ] /init found, running...\n", durum_renk);
-            int64_t kod = sys_calistir((ProgramGiris)init_dosya->ozel_veri);
+            pmm_baslat(512ULL * 1024ULL * 1024ULL);
+            tss_kur();
+            sys_dosya_calistir(CONFIG_INIT_PATH, BOS);
             yazdirk("[ OK ] /init returned.\n", durum_renk);
         bitir
         yoksa basla

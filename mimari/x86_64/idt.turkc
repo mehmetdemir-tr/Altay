@@ -1,6 +1,9 @@
 dahilet "idt.h"
 dahilet "vga.h"
 
+dis bosluk sys_cikis_atla(uint64_t kod);
+
+
 statik satirici bosluk port_yaz8(imzasiz kisa port, imzasiz karakter veri) basla
     __asm__ degisken ("outb %0, %1" : : "a"(veri), "Nd"(port));
 bitir
@@ -23,6 +26,7 @@ dis bosluk isr16(bosluk); dis bosluk isr17(bosluk); dis bosluk isr18(bosluk); di
 dis bosluk isr20(bosluk); dis bosluk isr21(bosluk); dis bosluk isr22(bosluk); dis bosluk isr23(bosluk);
 dis bosluk isr24(bosluk); dis bosluk isr25(bosluk); dis bosluk isr26(bosluk); dis bosluk isr27(bosluk);
 dis bosluk isr28(bosluk); dis bosluk isr29(bosluk); dis bosluk isr30(bosluk); dis bosluk isr31(bosluk);
+dis bosluk irq0_giris(bosluk);
 dis bosluk irq1_giris(bosluk);
 
 statik sabit karakter* istisna_mesajlari[32] = basla
@@ -81,7 +85,7 @@ bosluk idt_kapi_ayarla(uint8_t vektor, bosluk* isleyici, uint8_t ozellikler) bas
 bitir
 
 static inline void io_bekle(void) {
-    port_yaz8(0x80, 0);
+    port_yaz8(0xEE, 0);
 }
 
 bosluk PIC_baslat(bosluk) basla
@@ -97,7 +101,7 @@ bosluk PIC_baslat(bosluk) basla
     port_yaz8(0x21, 0x01); io_bekle();
     port_yaz8(0xA1, 0x01); io_bekle();
 
-    port_yaz8(0x21, 0xFD); io_bekle(); // Sadece IRQ 1 açık
+    port_yaz8(0x21, 0xFC); io_bekle(); // IRQ 0 ve IRQ 1 açık
     port_yaz8(0xA1, 0xFF); io_bekle();
 bitir
 
@@ -116,6 +120,7 @@ bosluk idt_baslat(bosluk) basla
         idt_kapi_ayarla(i, isr_tablosu[i], 0x8E);
     bitir
 
+    idt_kapi_ayarla(32, (bosluk*)irq0_giris, 0x8E);
     idt_kapi_ayarla(33, (bosluk*)irq1_giris, 0x8E);
     
     __asm__ degisken ("lidt %0" : : "m"(idtp));
@@ -131,6 +136,12 @@ bosluk istisna_isleyici(yapi kesme_cercevesi* cerceve) basla
     uint8_t baslik_renk = vga_renk_olustur(RENK_BEYAZ, RENK_KIRMIZI);
     uint8_t etiket_renk = vga_renk_olustur(RENK_ACIK_TURKUAZ, RENK_SIYAH);
     uint8_t deger_renk  = vga_renk_olustur(RENK_BEYAZ, RENK_SIYAH);
+
+    eger ((cerceve->cs & 3) == 3 || (cerceve->rip >= 0x400000ULL && cerceve->rip < 0x800000ULL)) basla
+        uint8_t kirmizi = vga_renk_olustur(RENK_ACIK_KIRMIZI, RENK_SIYAH);
+        yazdirk("\ninit gone to hawaii\n", kirmizi);
+        sys_cikis_atla((uint64_t)-1);
+    bitir
 
     ekrani_temizle();
     yazdirk("- end [kErNeL pAnIc!] end -\n\n", deger_renk);
