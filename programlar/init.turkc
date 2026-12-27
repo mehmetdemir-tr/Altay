@@ -1,0 +1,26 @@
+dahilet <stdio.h>
+dahilet <string.h>
+dahilet "vga.h"
+
+
+tamsayi ana_fonksiyon(bosluk) basla
+    karakter komut[128];
+
+    yazdir("\nA simple interactive distro example (Orhun)\n");
+    yazdir("Write nothing but uname for the info about the OS :P\n\n");
+
+    sirada (1) basla
+        yazdir("Orhun > ");
+        gets_s(komut, buyukluk(komut));
+
+        eger (komut[0] == '\0') basla
+            devamet;
+        bitir yoksa eger (strcmp(komut, "uname") == 0) basla
+            yazdir("Altay ORHUN 0.1 x86_64\n");
+        bitir yoksa basla
+            yazdir("Illegal cmd: '%s'\n", komut);
+        bitir
+    bitir
+
+    don 0;
+bitir

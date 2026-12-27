@@ -18,6 +18,7 @@ uint64_t syscall_geri_rip;
 
 dis bosluk syscall_giris(bosluk);
 dis bosluk sys_cikis_atla(uint64_t kod) __attribute__((noreturn));
+dis int64_t klavye_oku(karakter* hedef, boyut uzunluk);
 
 statik fd_girdisi_t* fd_bul(int64_t fd) basla
     eger (fd < 0 || fd >= MAKS_ACIK_DOSYA) don BOS;
@@ -58,6 +59,10 @@ statik int64_t sys_ac_uygula(sabit karakter* yol) basla
 bitir
 
 statik int64_t sys_oku_uygula(int64_t fd, bosluk* tampon, boyut uzunluk) basla
+    eger (tampon == BOS) don -1;
+    eger (fd == 0) basla
+        don klavye_oku((karakter*)tampon, uzunluk);
+    bitir
     fd_girdisi_t* g = fd_bul(fd);
     eger (g == BOS || tampon == BOS) basla
         don -1;

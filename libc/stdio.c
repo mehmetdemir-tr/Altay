@@ -17,6 +17,44 @@ int puts(const char* s) {
     return 0;
 }
 
+int getchar(void) {
+    char c = 0;
+    if (sys_oku(0, &c, 1) <= 0) {
+        return EOF;
+    }
+    return (unsigned char)c;
+}
+
+char* gets_s(char* buf, size_t max_len) {
+    if (!buf || max_len == 0) return NULL;
+
+    size_t i = 0;
+    while (i < max_len - 1) {
+        int c = getchar();
+        if (c == EOF) {
+            break;
+        }
+        if (c == '\n') {
+            putchar('\n');
+            break;
+        }
+        if (c == '\b') {
+            if (i > 0) {
+                i--;
+                putchar('\b');
+                putchar(' ');
+                putchar('\b');
+            }
+            continue;
+        }
+        buf[i++] = (char)c;
+        putchar(c);
+    }
+    buf[i] = '\0';
+    return buf;
+}
+
+
 static void print_uint(unsigned long val, int base) {
     char digits[] = "0123456789abcdef";
     char buf[32];

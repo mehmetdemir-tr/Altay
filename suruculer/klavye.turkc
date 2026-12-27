@@ -1,0 +1,70 @@
+dahilet <stdint.h>
+dahilet <stddef.h>
+dahilet "port.h"
+
+tanimla KLAVYE_PORTU 0x60 // Veri portu
+tanimla KLAVYE_TB 256 // Tampon boyutu
+
+statik karakter tampon[KLAVYE_TB];
+statik degisken boyut yazma_indeksi = 0;
+statik degisken boyut okuma_indeksi = 0;
+statik tamsayi shift_basili = 0;
+
+statik sabit karakter kscancode[128] = basla // Küçük scancodelar
+    0,  27, '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '\b',
+    '\t', 'q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', '[', ']', '\n',
+    0, 'a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', ';', '\'', '`',
+    0, '\\', 'z', 'x', 'c', 'v', 'b', 'n', 'm', ',', '.', '/', 0,
+    '*', 0, ' '
+bitir;
+
+statik sabit karakter bscancode[128] = basla // Büyük scancodelar
+    0,  27, '!', '@', '#', '$', '%', '^', '&', '*', '(', ')', '_', '+', '\b',
+    '\t', 'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', '{', '}', '\n',
+    0, 'A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', ':', '"', '~',
+    0, '|', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', '<', '>', '?', 0,
+    '*', 0, ' '
+bitir;
+
+statik bosluk tampona_ekle(karakter c) basla
+    boyut sonraki = (yazma_indeksi + 1) % KLAVYE_TB;
+    eger (sonraki != okuma_indeksi) basla
+        tampon[yazma_indeksi] = c;
+        yazma_indeksi = sonraki;
+    bitir
+bitir
+
+bosluk klavye_kesici(bosluk) basla
+    uint8_t kod = port_oku8(KLAVYE_PORTU);
+    
+    eger (kod == 0x2A || kod == 0x36) basla
+        shift_basili = 1; // basılı
+    bitir yoksa eger (kod == 0xAA || kod == 0xB6) basla
+        shift_basili = 0; // basılı değil
+    bitir yoksa eger ((kod & 0x80) == 0 && kod < 128) basla
+        // tuşa basıldı!!
+        karakter c = shift_basili ? bscancode[kod] : kscancode[kod];
+        eger (c != 0) basla
+            tampona_ekle(c);
+        bitir
+    bitir
+
+    // EOI
+    port_yaz8(0x20, 0x20);
+bitir
+uzun klavye_oku(karakter* hedef, boyut uzunluk) basla
+    eger (uzunluk == 0) don 0;
+
+    boyut okunan = 0;
+    sirada (okunan < uzunluk) basla
+        sirada (okuma_indeksi == yazma_indeksi) basla
+            __asm__ degisken ("sti; hlt");
+        bitir
+
+        karakter c = tampon[okuma_indeksi];
+        okuma_indeksi = (okuma_indeksi + 1) % KLAVYE_TB;
+        hedef[okunan++] = c;
+        eger (c == '\n') kir;
+    bitir
+    don (uzun)okunan;
+bitir
