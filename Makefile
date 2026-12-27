@@ -129,7 +129,7 @@ temizle:
 
 tools:
 	@if [ ! -f TurkishC/turkishc.turkc ]; then \
-		git clone https://github.com; \
+		git clone https://github.com/mehmetdemir-tr/TurkishC; \
 	fi
 	cd TurkishC && cp turkishc.h /tmp/ && $(CC) -x c turkishc.turkc -o turkishc
 	@mkdir -p "$(BINDIR)" 2>/dev/null || $(FAKEROOT) mkdir -p "$(BINDIR)"
