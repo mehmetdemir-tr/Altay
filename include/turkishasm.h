@@ -20,6 +20,7 @@
 #define YAZMAC_13  r13
 #define YAZMAC_14  r14
 #define YAZMAC_15  r15
+#define TAMSAYI int
 
 // 32-bit Sub-registerlar
 #define YAZMAC_A32 eax

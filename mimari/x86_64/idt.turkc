@@ -131,7 +131,7 @@ bosluk istisna_isleyici(yapi kesme_cercevesi* cerceve) basla
         yazdirk("  R14: ", etiket_renk); panik_hex_yaz(cerceve->r14, deger_renk);
         yazdirk("  R15: ", etiket_renk); panik_hex_yaz(cerceve->r15, deger_renk);
 
-        yazdirk("\n\ndo you got any ibuprofen, i got a headache.", baslik_renk);
+        yazdirk("\n\ndo you have any ibuprofen, i got a headache.", baslik_renk);
         
         sirada (1) basla
             __asm__ degisken ("cli; hlt");

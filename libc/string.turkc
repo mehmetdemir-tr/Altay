@@ -1,0 +1,25 @@
+dahilet <string.h>
+
+boyut strlen(sabit karakter* s) basla
+    boyut len = 0;
+    sirada (s[len]) len++;
+    don len;
+bitir
+
+bosluk* memset(bosluk* dst, tamsayi c, boyut n) basla
+    imzasiz karakter* p = (imzasiz karakter*)dst;
+    sirada (n--) *p++ = (imzasiz karakter)c;
+    don dst;
+bitir
+
+bosluk* memcpy(bosluk* dst, sabit bosluk* src, boyut n) basla
+    imzasiz karakter* d = (imzasiz karakter*)dst;
+    sabit imzasiz karakter* s = (sabit imzasiz karakter*)src;
+    sirada (n--) *d++ = *s++;
+    don dst;
+bitir
+
+tamsayi strcmp(sabit karakter* a, sabit karakter* b) basla
+    sirada (*a && (*a == *b)) basla a++; b++; bitir
+    don *(sabit imzasiz karakter*)a - *(sabit imzasiz karakter*)b;
+bitir
