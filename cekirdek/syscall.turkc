@@ -19,6 +19,37 @@ uint64_t syscall_geri_rip;
 dis bosluk syscall_giris(bosluk);
 dis bosluk sys_cikis_atla(uint64_t kod) __attribute__((noreturn));
 dis int64_t klavye_oku(karakter* hedef, boyut uzunluk);
+dis int64_t sys_dosya_calistir(sabit karakter* yol, sabit karakter* sabit* argv);
+
+statik bosluk kisa_kopyala(karakter* hedef, sabit karakter* kaynak) basla
+    boyut i = 0;
+    sirada (kaynak[i] != '\0') basla
+        hedef[i] = kaynak[i];
+        i++;
+    bitir
+    hedef[i] = '\0';
+bitir
+
+statik int64_t sys_dizin_oku_uygula(sabit karakter* yol, uint32_t indeks, karakter* isim_tampon) basla
+    eger (yol == BOS || isim_tampon == BOS) don -1;
+
+    vfs_dugum_t* dizin = BOS;
+    eger (yol[0] == '.' && yol[1] == '\0') basla
+        dizin = vfs_kok;
+    bitir yoksa eger (yol[0] == '/' && yol[1] == '\0') basla
+        dizin = vfs_kok;
+    bitir yoksa basla
+        dizin = vfs_yol_coz(yol);
+    bitir
+
+    eger (dizin == BOS) don -1;
+
+    vfs_dugum_t* girdi = vfs_dizin_oku(dizin, indeks);
+    eger (girdi == BOS) don 0; // Dizin sonu
+
+    kisa_kopyala(isim_tampon, girdi->isim);
+    don 1; // Girdi bulundu
+bitir
 
 statik fd_girdisi_t* fd_bul(int64_t fd) basla
     eger (fd < 0 || fd >= MAKS_ACIK_DOSYA) don BOS;
@@ -30,6 +61,17 @@ statik int64_t sys_yazdir_uygula(sabit karakter* metin, uint8_t renk) basla
     eger (!metin) don -1;
     eger (renk == 0) renk = 0x07;
     yazdirk(metin, renk);
+    don 0;
+bitir
+
+
+statik int64_t sys_uname_uygula(yapi utsname* u) basla
+    eger (u == BOS) don -1;
+    kisa_kopyala(u->sysname,  "Altay");
+    kisa_kopyala(u->nodename, "altay");
+    kisa_kopyala(u->release,  "0.01");
+    kisa_kopyala(u->version,  "Altay 0.01 x86_64");
+    kisa_kopyala(u->machine,  "x86_64");
     don 0;
 bitir
 
@@ -128,6 +170,9 @@ int64_t syscall_listesi(syscall_cercevesi_t* c) basla
     kalip SYS_KAPAT:  don sys_kapat_uygula((int64_t)c->a1);
     kalip SYS_BOYUT:  don sys_boyut_uygula((int64_t)c->a1);
     kalip SYS_KONUM:  don sys_konum_uygula((int64_t)c->a1, (uint64_t)c->a2);
+    kalip SYS_CALISTIR: don sys_dosya_calistir((sabit karakter*)c->a1, (sabit karakter* sabit*)c->a2);
+    kalip SYS_UNAME:    don sys_uname_uygula((yapi utsname*)c->a1);
+    kalip SYS_DIZIN_OKU: don sys_dizin_oku_uygula((sabit karakter*)c->a1, (uint32_t)c->a2, (karakter*)c->a3);
     varsayilan:       don -1;
     bitir
 bitir

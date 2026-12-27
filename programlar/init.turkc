@@ -1,7 +1,6 @@
 dahilet <stdio.h>
 dahilet <string.h>
-dahilet "vga.h"
-
+dahilet "syscall.h"
 
 tamsayi ana_fonksiyon(bosluk) basla
     karakter komut[128];
@@ -13,12 +12,44 @@ tamsayi ana_fonksiyon(bosluk) basla
         yazdir("Orhun > ");
         gets_s(komut, buyukluk(komut));
 
-        eger (komut[0] == '\0') basla
+        karakter* argv[16];
+        tamsayi argc = 0;
+        karakter* p = komut;
+
+        sirada (*p != '\0' && argc < 15) basla
+            sirada (*p == ' ' || *p == '\t') basla
+                *p = '\0';
+                p++;
+            bitir
+            eger (*p == '\0') basla
+                kir;
+            bitir
+            argv[argc++] = p;
+            sirada (*p != '\0' && *p != ' ' && *p != '\t') basla
+                p++;
+            bitir
+        bitir
+        argv[argc] = BOS;
+
+        eger (argc == 0) basla
             devamet;
-        bitir yoksa eger (strcmp(komut, "uname") == 0) basla
-            yazdir("Altay ORHUN 0.1 x86_64\n");
-        bitir yoksa basla
-            yazdir("Illegal cmd: '%s'\n", komut);
+        bitir
+
+        karakter yol[140];
+        tamsayi idx = 0;
+        tamsayi j = 0;
+
+        eger (argv[0][0] != '/') basla
+            yol[idx++] = '/';
+        bitir
+        sirada (argv[0][j] != '\0') basla
+            yol[idx++] = argv[0][j++];
+        bitir
+        yol[idx] = '\0';
+
+        int64_t sonuc = sys_execve(yol, (sabit karakter* sabit*)argv);
+        eger (sonuc < 0) basla
+            yazdir("'%s': Illegal cmd or file not found\n", argv[0]);
         bitir
     bitir
 

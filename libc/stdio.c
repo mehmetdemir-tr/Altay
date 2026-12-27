@@ -4,12 +4,17 @@
 #define DEFAULT_COLOR 0x0A
 
 int putchar(int c) {
+    if (c == '\t') {
+        sys_yazdir("    ", DEFAULT_COLOR);
+        return '\t';
+    }
     char buf[2];
     buf[0] = (char)c;
     buf[1] = '\0';
     sys_yazdir(buf, DEFAULT_COLOR);
     return (unsigned char)c;
 }
+
 
 int puts(const char* s) {
     sys_yazdir(s, DEFAULT_COLOR);
@@ -98,10 +103,31 @@ int printf(const char* fmt, ...) {
         }
 
         i++;
+        int sol_hizala = 0;
+        int genislik = 0;
+        if (fmt[i] == '-') {
+            sol_hizala = 1;
+            i++;
+        }
+        while (fmt[i] >= '0' && fmt[i] <= '9') {
+            genislik = genislik * 10 + (fmt[i] - '0');
+            i++;
+        }
+
         switch (fmt[i]) {
             case 's': {
                 const char* s = va_arg(args, const char*);
-                sys_yazdir(s ? s : "(null)", DEFAULT_COLOR);
+                const char* metin = s ? s : "(null)";
+                int uzunluk = 0;
+                while (metin[uzunluk] != '\0') uzunluk++;
+
+                if (!sol_hizala && genislik > uzunluk) {
+                    for (int p = 0; p < genislik - uzunluk; p++) putchar(' ');
+                }
+                sys_yazdir(metin, DEFAULT_COLOR);
+                if (sol_hizala && genislik > uzunluk) {
+                    for (int p = 0; p < genislik - uzunluk; p++) putchar(' ');
+                }
                 break;
             }
             case 'c': {
@@ -146,4 +172,11 @@ int printf(const char* fmt, ...) {
 
     va_end(args);
     return 0;
+}
+
+#include "syscall.h"
+
+int uname(struct utsname *buf)
+{
+    return (int)sys_uname(buf);
 }

@@ -12,6 +12,7 @@
 #define SYS_KAPAT   5
 #define SYS_BOYUT   6
 #define SYS_KONUM   7
+#define SYS_CALISTIR 8
 
 typedef struct syscall_cercevesi {
     uint64_t no;
@@ -21,9 +22,12 @@ typedef struct syscall_cercevesi {
 void syscall_baslat(void);
 int64_t syscall_listesi(syscall_cercevesi_t* c);
 int64_t sys_calistir(void (*giris)(void));
+int64_t sys_dosya_calistir(const char* yol, const char* const* argv);
+
 
 extern uint64_t syscall_geri_rsp;
 extern uint64_t syscall_geri_rip;
+
 
 static inline int64_t sys_cagri6(uint64_t no, uint64_t a1, uint64_t a2,
                                  uint64_t a3, uint64_t a4, uint64_t a5, uint64_t a6)
@@ -80,5 +84,37 @@ static inline void sys_cikis(int64_t kod)
 {
     sys_cagri6(SYS_CIKIS, (uint64_t)kod, 0, 0, 0, 0, 0);
 }
+
+static inline int64_t sys_exec(const char* yol) {
+    return sys_cagri6(SYS_CALISTIR, (uint64_t)yol, 0, 0, 0, 0, 0);
+}
+
+#define SYS_UNAME 9
+
+struct utsname {
+    char sysname[65];
+    char nodename[65];
+    char release[65];
+    char version[65];
+    char machine[65];
+};
+
+static inline int64_t sys_uname(struct utsname* buf)
+{
+    return sys_cagri6(SYS_UNAME, (uint64_t)buf, 0, 0, 0, 0, 0);
+}
+
+static inline int64_t sys_execve(const char* yol, const char* const* argv)
+{
+    return sys_cagri6(SYS_CALISTIR, (uint64_t)yol, (uint64_t)argv, 0, 0, 0, 0);
+}
+
+#define SYS_DIZIN_OKU 10
+
+static inline int64_t sys_dizin_oku(const char* yol, uint32_t indeks, char* isim_tampon)
+{
+    return sys_cagri6(SYS_DIZIN_OKU, (uint64_t)yol, (uint64_t)indeks, (uint64_t)isim_tampon, 0, 0, 0);
+}
+
 
 #endif

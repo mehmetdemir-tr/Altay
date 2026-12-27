@@ -123,17 +123,32 @@ syscall_giris:
     YIGINDAN_AL YAZMAC_9
     iretq
 
+HARICI son_program_argc
+HARICI son_program_argv
+
 GENEL sys_calistir
 TIP sys_calistir, @function
 sys_calistir:
     YIGINA_AT YIGIN_TABAN
     TASI YIGIN_TABAN, YIGIN_UC
+
+    YIGINA_AT qword ptr [rip + syscall_geri_rsp]
+    YIGINA_AT qword ptr [rip + syscall_geri_rip]
+
     TASI qword ptr [rip + syscall_geri_rsp], YIGIN_UC
     ADRES_YUKLE YAZMAC_A, [rip + .Lsys_geri]
     TASI qword ptr [rip + syscall_geri_rip], YAZMAC_A
-    CAGIR YAZMAC_DI
+
+    TASI YAZMAC_A, YAZMAC_DI
+    TASI YAZMAC_DI, qword ptr [rip + son_program_argc]
+    TASI YAZMAC_SI, qword ptr [rip + son_program_argv]
+
+    CAGIR YAZMAC_A
     OZEL_VEYA YAZMAC_A32, YAZMAC_A32
 .Lsys_geri:
+    YIGINDAN_AL qword ptr [rip + syscall_geri_rip]
+    YIGINDAN_AL qword ptr [rip + syscall_geri_rsp]
+
     YIGINDAN_AL YIGIN_TABAN
     DON
 

@@ -1,0 +1,136 @@
+dahilet <stdint.h>
+dahilet <stddef.h>
+dahilet "vfs.h"
+dahilet "syscall.h"
+dahilet "vga.h"
+
+tanimla PROGRAM_TABAN_ADRESI 0x400000ULL
+tanimla GECICI_TAMPON_ADRESI 0x800000ULL
+tanimla MAKS_PROGRAM_BOYUTU  0x200000ULL
+
+uint64_t son_program_argc = 0;
+uint64_t son_program_argv = 0;
+
+turtanimi yapi __attribute__((packed)) basla
+    uint8_t  e_ident[16];
+    uint16_t e_type;
+    uint16_t e_machine;
+    uint32_t e_version;
+    uint64_t e_entry;
+    uint64_t e_phoff;
+    uint64_t e_shoff;
+    uint32_t e_flags;
+    uint16_t e_ehsize;
+    uint16_t e_phentsize;
+    uint16_t e_phnum;
+    uint16_t e_shentsize;
+    uint16_t e_shnum;
+    uint16_t e_shstrndx;
+bitir Elf64_Ehdr;
+
+turtanimi yapi __attribute__((packed)) basla
+    uint32_t p_type;
+    uint32_t p_flags;
+    uint64_t p_offset;
+    uint64_t p_vaddr;
+    uint64_t p_paddr;
+    uint64_t p_filesz;
+    uint64_t p_memsz;
+    uint64_t p_align;
+bitir Elf64_Phdr;
+
+tanimla PT_LOAD 1
+
+statik bosluk bellek_kopyala(uint8_t* hedef, sabit uint8_t* kaynak, boyut n) basla
+    icin (boyut i = 0; i < n; i++) basla
+        hedef[i] = kaynak[i];
+    bitir
+bitir
+
+statik bosluk bellek_sifirla(uint8_t* hedef, boyut n) basla
+    icin (boyut i = 0; i < n; i++) basla
+        hedef[i] = 0;
+    bitir
+bitir
+
+statik tamsayi elf64_mi(sabit uint8_t* veri, boyut boyut_val) basla
+    eger (boyut_val < buyukluk(Elf64_Ehdr)) don 0;
+    don (veri[0] == 0x7F && veri[1] == 'E' && veri[2] == 'L' && veri[3] == 'F' && veri[4] == 2);
+bitir
+
+int64_t sys_dosya_calistir(sabit karakter* yol, sabit karakter* sabit* argv) basla
+    eger (yol == BOS) don -1;
+
+    uint8_t hata_renk = vga_renk_olustur(RENK_ACIK_KIRMIZI, RENK_SIYAH);
+
+    vfs_dugum_t* dugum = vfs_yol_coz(yol);
+    eger (dugum == BOS) basla
+        don -1;
+    bitir
+
+    boyut dosya_boyutu = dugum->boyut;
+    eger (dosya_boyutu == 0 || dosya_boyutu > MAKS_PROGRAM_BOYUTU) basla
+        yazdirk("[HATA] Gecersiz program boyutu!\n", hata_renk);
+        don -1;
+    bitir
+
+    uint8_t* gecici_tampon = (uint8_t*)GECICI_TAMPON_ADRESI;
+    vfs_ac(dugum);
+    boyut okunan = vfs_oku(dugum, 0, dosya_boyutu, gecici_tampon);
+    vfs_kapat(dugum);
+
+    eger (okunan != dosya_boyutu) don -1;
+
+    uint64_t giris_adresi = PROGRAM_TABAN_ADRESI;
+
+    eger (elf64_mi(gecici_tampon, dosya_boyutu)) basla
+        Elf64_Ehdr* ehdr = (Elf64_Ehdr*)gecici_tampon;
+        Elf64_Phdr* phdr = (Elf64_Phdr*)(gecici_tampon + ehdr->e_phoff);
+
+        icin (uint16_t i = 0; i < ehdr->e_phnum; i++) basla
+            eger (phdr[i].p_type == PT_LOAD) basla
+                uint8_t* hedef = (uint8_t*)phdr[i].p_vaddr;
+                sabit uint8_t* kaynak = gecici_tampon + phdr[i].p_offset;
+
+                bellek_kopyala(hedef, kaynak, (boyut)phdr[i].p_filesz);
+
+                eger (phdr[i].p_memsz > phdr[i].p_filesz) basla
+                    bellek_sifirla(hedef + phdr[i].p_filesz, (boyut)(phdr[i].p_memsz - phdr[i].p_filesz));
+                bitir
+            bitir
+        bitir
+        giris_adresi = ehdr->e_entry;
+    bitir yoksa basla
+        bellek_kopyala((uint8_t*)PROGRAM_TABAN_ADRESI, gecici_tampon, dosya_boyutu);
+        giris_adresi = PROGRAM_TABAN_ADRESI;
+    bitir
+
+    uint64_t kopya_alan = 0x7E0000ULL;
+    karakter** hedef_argv = (karakter**)kopya_alan;
+    karakter* str_alan = (karakter*)(kopya_alan + 16 * buyukluk(karakter*));
+    tamsayi argc = 0;
+
+    eger (argv != BOS) basla
+        sirada (argv[argc] != BOS && argc < 15) basla
+            hedef_argv[argc] = str_alan;
+            sabit karakter* s = argv[argc];
+            sirada (*s != '\0') basla
+                *str_alan++ = *s++;
+            bitir
+            *str_alan++ = '\0';
+            argc++;
+        bitir
+    bitir
+    hedef_argv[argc] = BOS;
+
+    __asm__ degisken (
+        "mov %0, %%rdi\n\t"
+        "mov %1, %%rsi\n\t"
+        :
+        : "r"((uint64_t)argc), "r"((uint64_t)hedef_argv)
+        : "rdi", "rsi"
+    );
+    son_program_argc = (uint64_t)argc;
+    son_program_argv = (uint64_t)hedef_argv;
+    don sys_calistir((bosluk (*)(bosluk))giris_adresi);
+bitir

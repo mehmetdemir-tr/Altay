@@ -1,0 +1,7 @@
+dahilet <stdio.h>
+
+tamsayi ana_fonksiyon()
+basla
+    yazdir("Hello world.. again\n");
+    don 0;
+bitir
