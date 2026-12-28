@@ -24,7 +24,7 @@ jobs:
         run: |
           COUNT=$(git rev-list --count HEAD)
           echo "count=$COUNT" >> $GITHUB_OUTPUT
-          if [ $((COUNT % 5)) -eq 0 ]; then # Every 5 commit
+          if [ $((COUNT % 3)) -eq 0 ]; then # Every 3 commit
             echo "should_release=true" >> $GITHUB_OUTPUT
           else
             echo "should_release=false" >> $GITHUB_OUTPUT
