@@ -21,12 +21,12 @@ jobs:
         run: make tools
 
       - name: Build kernel (defconfig)
-        run: make -j$(nproc)
+        run: make
       
       - name: Build kernel (CONFIG_INITRD=y)
         run: |
           make clean
-          make -j$(nproc) CONFIG_INITRD=y
+          make CONFIG_INITRD=y
 
       - name: Upload ISO
         uses: actions/upload-artifact@v4
