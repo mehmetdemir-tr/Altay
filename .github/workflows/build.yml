@@ -1,13 +1,13 @@
 name: Build Altay kernel
 
 on:
-    push:
-        branches: [master]
-    pull_request:
-        branches: [master]
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
 
 permissions:
-    contents: write
+  contents: write
 
 jobs:
   build:
@@ -16,6 +16,19 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+        
+      - name: Check commit count
+        id: commit_check
+        run: |
+          COUNT=$(git rev-list --count HEAD)
+          echo "count=$COUNT" >> $GITHUB_OUTPUT
+          if [ $((COUNT % 5)) -eq 0 ]; then # Every 5 commit
+            echo "should_release=true" >> $GITHUB_OUTPUT
+          else
+            echo "should_release=false" >> $GITHUB_OUTPUT
+          fi
 
       - name: Install deps
         run: make install-deps
@@ -25,7 +38,7 @@ jobs:
 
       - name: Build kernel (defconfig)
         run: make
-      
+
       - name: Build kernel (CONFIG_INITRD=y)
         run: |
           make clean
@@ -34,19 +47,27 @@ jobs:
       - name: Upload ISO
         uses: actions/upload-artifact@v4
         with:
-            name: altay-iso
-            path: build/altay.iso
+          name: altay-iso
+          path: |
+            build/altay.iso
+            build/altay.bin
 
       - name: Create GitHub Release
-        if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main'
+        if: >
+          success() &&
+          github.ref == 'refs/heads/master' &&
+          steps.commit_check.outputs.should_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: nightly
-          name: Altay Nightly Build
+          tag_name: build-${{ steps.commit_check.outputs.count }}
+          name: "Altay OS Build #${{ steps.commit_check.outputs.count }}"
           body: |
-            Otomatik derlenen en güncel Altay ISO kalıbı (`CONFIG_INITRD=y`).
             Commit: ${{ github.sha }}
-          files: build/altay.iso
-          prerelease: true
+            altay.iso: Usable ISO
+            altay: Kernel file (you can rename to altay.bin if you want)
+          files: |
+            build/altay.iso
+            build/altay
+          generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
