@@ -1,0 +1,9 @@
+dahilet <sys/reboot.h>
+dahilet <unistd.h>
+dahilet <stdio.h>
+
+tamsayi ana_fonksiyon() basla
+    yazdir("System halted!");
+    sync();
+    reboot(RB_POWER_OFF);
+bitir

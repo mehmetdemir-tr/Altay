@@ -1,0 +1,17 @@
+dahilet <sys/reboot.h>
+dahilet <syscall.h>
+
+tamsayi reboot(int howto) basla
+    uzun ret;
+    __asm__ __volatile__ (
+        "int $0x80"
+        : "=a"(ret)
+        : "a"((uzun)SYS_REBOOT), "D"((uzun)howto)
+        : "rcx", "r11", "memory"
+    );
+    don (tamsayi)ret;
+bitir
+
+bosluk sync(bosluk) basla
+
+bitir
