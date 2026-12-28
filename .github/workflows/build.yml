@@ -1,0 +1,35 @@
+name: Build Altay kernel
+
+on:
+    push:
+        branches: [master]
+    pull_request:
+        branches: [master]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install deps
+        run: make install-deps
+
+      - name: TurkishC
+        run: make tools
+
+      - name: Build kernel (defconfig)
+        run: make -j$(nproc)
+      
+      - name: Build kernel (CONFIG_INITRD=y)
+        run: |
+          make clean
+          make -j$(nproc) CONFIG_INITRD=y
+
+      - name: Upload ISO
+        uses: actions/upload-artifact@v4
+        with:
+            name: altay-iso
+            path: build/altay.iso

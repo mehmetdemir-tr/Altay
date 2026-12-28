@@ -145,6 +145,7 @@ endif
 	echo '    boot' >> $(ISO_DIR)/boot/grub/grub.cfg
 	echo '}' >> $(ISO_DIR)/boot/grub/grub.cfg
 	$(GRUB_MKRESCUE) -o $(ISO) $(ISO_DIR)
+	cp build/altay.bin build/altay
 	
 
 menuconfig:
