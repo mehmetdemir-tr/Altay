@@ -8,6 +8,15 @@ LD = ld
 OBJCOPY = objcopy
 CFLAGS = -ffreestanding -O2 -Wall -Wextra -mno-red-zone -mcmodel=kernel -Iinclude
 ASFLAGS = -Iinclude
+UNAME_S := $(shell uname -s)
+
+ifeq ($(UNAME_S),Linux)
+	OS_ID := $(shell . /etc/os-release && echo $$ID)
+	OS_LIKE := $(shell . /etc/os-release && echo $$ID_LIKE)
+endif
+
+GRUB_MKRESCUE := $(shell command -v grub2-mkrescue || command -v grub-mkrescue)
+
 
 USER_CFLAGS = -ffreestanding -nostdlib -mno-sse -mno-sse2 -fPIE -fno-plt -fvisibility=hidden -Ilibc/include -Iinclude
 USER_LDFLAGS = -T libc/user.ld
@@ -47,8 +56,27 @@ ASM_OBJ = $(patsubst %.S,$(BUILD_DIR)/%.o,$(ASM_SRC))
 TURKC_OBJ = $(patsubst %.turkc,$(BUILD_DIR)/%.o,$(TURKC_SRC))
 TURKC_HDRS = $(wildcard include/*.h)
 
+DEPS_DEBIAN = build-essential nasm xorriso grub-pc-bin grub-efi-amd64-bin mtools qemu-system-x86 git python3
+DEPS_RHEL   = gcc gcc-c++ make nasm xorriso grub2-tools grub2-efi-x64-modules mtools qemu-system-x86 git python3
+DEPS_ARCH   = base-devel nasm xorriso grub mtools qemu-desktop git python
+
 $(ASM_OBJ): include/turkishasm.h
 $(TURKC_OBJ): include/altay_config.h $(TURKC_HDRS)
+
+install-deps:
+ifeq ($(UNAME_S),Linux)
+	@if [ "$(OS_ID)" = "ubuntu" ] || [ "$(OS_ID)" = "debian" ] || echo "$(OS_LIKE)" | grep -qE "debian|ubuntu"; then \
+		$(FAKEROOT) apt-get update && $(FAKEROOT) apt-get install -y $(DEPS_DEBIAN); \
+	elif [ "$(OS_ID)" = "fedora" ] || [ "$(OS_ID)" = "rhel" ] || echo "$(OS_LIKE)" | grep -qE "rhel|fedora"; then \
+		$(FAKEROOT) dnf install -y $(DEPS_RHEL); \
+	elif [ "$(OS_ID)" = "arch" ] || echo "$(OS_LIKE)" | grep -q "arch"; then \
+		$(FAKEROOT) pacman -S --noconfirm --needed $(DEPS_ARCH); \
+	else \
+		echo "Unsupported Linux distro: $(OS_ID)"; exit 1; \
+	fi
+else
+	@echo "Unsupported OS: $(UNAME_S)"; exit 1
+endif
 
 all: $(ISO)
 
@@ -116,23 +144,25 @@ ifeq ($(CONFIG_INITRD),y)
 endif
 	echo '    boot' >> $(ISO_DIR)/boot/grub/grub.cfg
 	echo '}' >> $(ISO_DIR)/boot/grub/grub.cfg
-	grub2-mkrescue -o $(ISO) $(ISO_DIR)
+	$(GRUB_MKRESCUE) -o $(ISO) $(ISO_DIR)
+	
 
 menuconfig:
 	python3 -B menuconfig.py
 
-calistir: $(ISO)
+run: $(ISO)
 	qemu-system-x86_64 -m $(CONFIG_QEMU_MEMORY) -cdrom $(ISO)
 
-temizle:
+clean:
 	rm -rf $(BUILD_DIR)
 
 tools:
 	@if [ ! -f TurkishC/turkishc.turkc ]; then \
-		git clone https://github.com/mehmetdemir-tr/TurkishC; \
+		git clone --depth=1 https://github.com/mehmetdemir-tr/TurkishC /tmp/TurkishC; \
 	fi
-	cd TurkishC && cp turkishc.h /tmp/ && $(CC) -x c turkishc.turkc -o turkishc
+	cd /tmp/TurkishC && cp turkishc.h /tmp/ && $(CC) -x c turkishc.turkc -o turkishc
 	@mkdir -p "$(BINDIR)" 2>/dev/null || $(FAKEROOT) mkdir -p "$(BINDIR)"
-	$(FAKEROOT) install -m 0755 TurkishC/turkishc "$(BINDIR)/turkishc"
+	$(FAKEROOT) install -m 0755 /tmp/TurkishC/turkishc "$(BINDIR)/turkishc"
+	rm -rf /tmp/TurkishC
 
-.PHONY: all menuconfig calistir temizle tools
+.PHONY: all menuconfig install-deps run clean tools
