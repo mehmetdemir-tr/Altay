@@ -6,7 +6,7 @@ BINDIR ?= /usr/bin
 FAKEROOT ?= sudo
 LD = ld
 OBJCOPY = objcopy
-CFLAGS = -ffreestanding -O2 -Wall -Wextra -mno-red-zone -mcmodel=kernel -Iinclude
+CFLAGS = -ffreestanding -O2 -Wall -Wextra -mno-red-zone -mcmodel=kernel -fno-pic -fno-pie -Iinclude
 ASFLAGS = -Iinclude
 UNAME_S := $(shell uname -s)
 
