@@ -55,6 +55,8 @@ See [`dokumantasyon/mimari.md`](dokumantasyon/mimari.md) for the full architectu
 | `dosya_sistemi/` | Block layer (`blok.turkc`), AltayFS (`altayfs.turkc`), VFS (`vfs.turkc`), TAR (`tar.turkc`) |
 | `include/` | Plain C headers shared by kernel components |
 | `dokumantasyon/` | Architecture notes and screenshots |
+| `libc/` | Minimal freestanding C/TurkishC runtime (`crt0.S`, `libc.a`) |
+| `programlar/` | Userspace programs packaged into `initrd.tar` |
 | `linker.ld` | Linker script (kernel base address 2 MiB) |
 | `menuconfig.py` | Configuration menu generator |
 | `Makefile` | Build, run, tool setup, and clean targets |
@@ -63,11 +65,11 @@ See [`dokumantasyon/mimari.md`](dokumantasyon/mimari.md) for the full architectu
 
 ### Requirements
 
-- **TurkishC** compiler (`turkishc` must be in `PATH`):
-  <https://github.com/mehmetdemir-tr/TurkishC>
+- **TurkishC** compiler (`turkishc` in `PATH`)
 - `gcc`, `ld`, `make`, `python3`, `git`
-- GRUB 2 tools (`grub2-mkrescue`, `grub2-pc`, `grub2-pc-modules`, `mtools`, `xorriso`)
+- GRUB 2 tools (`grub-mkrescue` or `grub2-mkrescue`, `mtools`, `xorriso`)
 - `qemu-system-x86_64`
+
 
 On Fedora:
 
@@ -89,34 +91,39 @@ git clone https://github.com/mehmetdemir-tr/Altay
 cd Altay
 ```
 
-**2. Obtain TurkishC (optional if already installed):**
+**2. Install build dependencies:**
+
+```bash
+make install-deps
+```
+
+Supports Debian/Ubuntu (`apt-get`), Fedora/RHEL (`dnf`), and Arch (`pacman`).
+
+**3. Obtain TurkishC (optional if already installed):**
 
 ```bash
 make tools
 ```
 
-This clones TurkishC into `TurkishC/` and installs `turkishc` to `$(BINDIR)`
-(`/usr/bin` by default) using `sudo`. To install without root:
+Temporarily clones TurkishC into `/tmp/TurkishC`, builds it, and installs `turkishc` to `$(BINDIR)` (`/usr/bin` by default). For rootless install:
 
 ```bash
 make tools BINDIR="$HOME/.local/bin" FAKEROOT=
 ```
 
-Make sure the chosen directory is in your `PATH`. Build dependencies (`gcc`, `grub2-pc`,
-QEMU, etc.) still need to be installed with your system package manager as shown above.
-
-**3. Compile and run:**
+**4. Compile and run:**
 
 ```bash
 make            # builds build/altay.iso
-make calistir  # boots the ISO in QEMU
+make run        # boots ISO in QEMU (alias: make calistir)
 ```
 
-**4. Clean build artifacts:**
+**5. Clean build artifacts:**
 
 ```bash
-make temizle
+make clean      # removes build/ (alias: make temizle)
 ```
+
 
 Optional configuration menu (controls initrd inclusion, QEMU memory, GRUB timeout):
 
