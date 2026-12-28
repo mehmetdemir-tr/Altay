@@ -11,23 +11,39 @@ tamsayi ana_fonksiyon(tamsayi argc, karakter *argv[]) basla
 
     tamsayi all = 0, s = 0, n = 0, r = 0, v = 0, m = 0;
     icin (tamsayi i = 1; i < argc; i++) basla
-        eger (strcmp(argv[i], "-a") == 0 || strcmp(argv[i], "--all") == 0) all = 1;
-        yoksa eger (strcmp(argv[i], "-s") == 0 || strcmp(argv[i], "--kernel-name") == 0) s = 1;
-        yoksa eger (strcmp(argv[i], "-n") == 0 || strcmp(argv[i], "--nodename") == 0) n = 1;
-        yoksa eger (strcmp(argv[i], "-r") == 0 || strcmp(argv[i], "--kernel-release") == 0) r = 1;
-        yoksa eger (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--kernel-version") == 0) v = 1;
-        yoksa eger (strcmp(argv[i], "-m") == 0 || strcmp(argv[i], "--machine") == 0) m = 1;
+        eger (strcmp(argv[i], "-a") == 0 || strcmp(argv[i], "--all") == 0) basla
+            all = 1;
+        bitir yoksa eger (strcmp(argv[i], "-s") == 0 || strcmp(argv[i], "--kernel-name") == 0) basla
+            s = 1;
+        bitir yoksa eger (strcmp(argv[i], "-n") == 0 || strcmp(argv[i], "--nodename") == 0) basla
+            n = 1;
+        bitir yoksa eger (strcmp(argv[i], "-r") == 0 || strcmp(argv[i], "--kernel-release") == 0) basla
+            r = 1;
+        bitir yoksa eger (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--kernel-version") == 0) basla
+            v = 1;
+        bitir yoksa eger (strcmp(argv[i], "-m") == 0 || strcmp(argv[i], "--machine") == 0) basla
+            m = 1;
+        bitir yoksa eger (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) basla
+            yazdir("Kullanim: uname [-asnrvmp]\n");
+            don 0;
+        bitir yoksa basla
+            yazdir("uname: gecersiz secenek -- '%s'\n", argv[i]);
+            don 1;
+        bitir
     bitir
 
-    eger (all || !(s || n || r || v || m)) basla
+    eger (all) basla
         s = n = r = v = m = 1;
+    bitir yoksa eger (!(s || n || r || v || m)) basla
+        s = 1;
     bitir
 
-    eger (s) yazdir("%s ", u.sysname);
-    eger (n) yazdir("%s ", u.nodename);
-    eger (r) yazdir("%s ", u.release);
-    eger (v) yazdir("%s ", u.version);
-    eger (m) yazdir("%s ", u.machine);
+    tamsayi ilk = 1;
+    eger (s) basla yazdir("%s%s", ilk ? "" : " ", u.sysname);  ilk = 0; bitir
+    eger (n) basla yazdir("%s%s", ilk ? "" : " ", u.nodename); ilk = 0; bitir
+    eger (r) basla yazdir("%s%s", ilk ? "" : " ", u.release);  ilk = 0; bitir
+    eger (v) basla yazdir("%s%s", ilk ? "" : " ", u.version);  ilk = 0; bitir
+    eger (m) basla yazdir("%s%s", ilk ? "" : " ", u.machine);  ilk = 0; bitir
     yazdir("\n");
 
     don 0;

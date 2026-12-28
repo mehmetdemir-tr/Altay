@@ -64,13 +64,14 @@ bitir
 
 statik int64_t sys_uname_uygula(yapi utsname* u) basla
     eger (u == BOS) don -1;
-    kisa_kopyala(u->sysname,  "Altay kernel");
-    kisa_kopyala(u->nodename, "nodename -> altay");
-    kisa_kopyala(u->release,  "relversion -> 0.01");
-    kisa_kopyala(u->version,  "ver -> Altay 0.01 x86_64");
-    kisa_kopyala(u->machine,  "arch -> x86_64");
+    kisa_kopyala(u->sysname,  "Altay");
+    kisa_kopyala(u->nodename, "EDIT_ME!");
+    kisa_kopyala(u->release,  "0.1");
+    kisa_kopyala(u->version,  "#1 " __DATE__ " " __TIME__);
+    kisa_kopyala(u->machine,  "x86_64");
     don 0;
 bitir
+
 
 statik int64_t sys_ac_uygula(sabit karakter* yol) basla
     eger (yol == BOS) don -1;
