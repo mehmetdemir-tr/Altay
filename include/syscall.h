@@ -13,6 +13,7 @@
 #define SYS_BOYUT   6
 #define SYS_KONUM   7
 #define SYS_CALISTIR 8
+#define SYS_REBOOT 13
 
 typedef struct syscall_cercevesi {
     uint64_t no;

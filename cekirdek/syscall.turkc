@@ -4,6 +4,7 @@ dahilet "vfs.h"
 dahilet "vga.h"
 dahilet "surec.h"
 dahilet "pmm.h"
+dahilet "../libc/include/sys/reboot.h"
 
 uint64_t syscall_geri_rsp;
 uint64_t syscall_geri_rip;
@@ -63,11 +64,11 @@ bitir
 
 statik int64_t sys_uname_uygula(yapi utsname* u) basla
     eger (u == BOS) don -1;
-    kisa_kopyala(u->sysname,  "Altay");
-    kisa_kopyala(u->nodename, "altay");
-    kisa_kopyala(u->release,  "0.01");
-    kisa_kopyala(u->version,  "Altay 0.01 x86_64");
-    kisa_kopyala(u->machine,  "x86_64");
+    kisa_kopyala(u->sysname,  "Altay kernel");
+    kisa_kopyala(u->nodename, "nodename -> altay");
+    kisa_kopyala(u->release,  "relversion -> 0.01");
+    kisa_kopyala(u->version,  "ver -> Altay 0.01 x86_64");
+    kisa_kopyala(u->machine,  "arch -> x86_64");
     don 0;
 bitir
 
@@ -216,6 +217,23 @@ statik int64_t sys_dup2_uygula(int64_t eski_fd, int64_t yeni_fd) basla
     don yeni_fd;
 bitir
 
+statik int64_t sys_reboot_uygula(int64_t howto) basla
+    eger (howto == RB_POWER_OFF) basla
+        __asm__ __volatile__ ("outw %0, %1" : : "a"((uint16_t)0x2000), "Nd"((uint16_t)0x604));
+        __asm__ __volatile__ ("outw %0, %1" : : "a"((uint16_t)0x2000), "Nd"((uint16_t)0xB004));
+    bitir yoksa eger (howto == RB_AUTOBOOT) basla
+        __asm__ __volatile__ ("outb %0, %1" : : "a"((uint8_t)0xFE), "Nd"((uint16_t)0x64));
+        __asm__ __volatile__ ("cli; lidt 0; int $3");
+    bitir yoksa eger (howto == RB_HALT_SYSTEM) basla
+        __asm__ __volatile__ ("cli");
+        sirada (1) basla
+            __asm__ __volatile__ ("hlt");
+        bitir
+    bitir
+    don -1;
+bitir
+
+
 statik int64_t sys_pipe_uygula(bosluk* fds) basla
     don boru_olustur((int32_t*)fds);
 bitir
@@ -235,6 +253,7 @@ int64_t syscall_listesi(syscall_cercevesi_t* c) basla
     kalip SYS_DIZIN_OKU: don sys_dizin_oku_uygula((sabit karakter*)c->a1, (uint32_t)c->a2, (karakter*)c->a3);
     kalip SYS_PIPE:   don sys_pipe_uygula((bosluk*)c->a1);
     kalip SYS_DUP2:   don sys_dup2_uygula((int64_t)c->a1, (int64_t)c->a2);
+    kalip SYS_REBOOT:   don sys_reboot_uygula((int64_t)c->a1);
     varsayilan:       don -1;
     bitir
 bitir
