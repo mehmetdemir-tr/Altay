@@ -57,7 +57,7 @@ TURKC_OBJ = $(patsubst %.turkc,$(BUILD_DIR)/%.o,$(TURKC_SRC))
 TURKC_HDRS = $(wildcard include/*.h)
 
 DEPS_DEBIAN = build-essential nasm xorriso grub-pc-bin grub-efi-amd64-bin mtools qemu-system-x86 git python3
-DEPS_RHEL = gcc gcc-c++ make nasm xorriso grub2-pc grub2-pc-modules grub2-tools grub2-extra-tools mtools qemu-system-x86 git python3
+DEPS_RHEL = gcc gcc-c++ make nasm xorriso grub2-pc grub2-pc-modules grub2-tools grub2-tools-extra mtools qemu-system-x86 git python3
 DEPS_ARCH   = base-devel nasm xorriso grub mtools qemu-desktop git python
 
 $(ASM_OBJ): include/turkishasm.h
