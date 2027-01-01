@@ -1,0 +1,83 @@
+dahilet "pci.h"
+
+statik satirici bosluk outl(uint16_t port, uint32_t val) basla
+    __asm__ degisken ("outl %0, %1" : : "a"(val), "Nd"(port));
+bitir
+
+statik satirici uint32_t inl(uint16_t port) basla
+    uint32_t r;
+    __asm__ degisken ("inl %1, %0" : "=a"(r) : "Nd"(port));
+    don r;
+bitir
+
+statik satirici uint32_t pci_adres(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset) basla
+    don (uint32_t)((uint32_t)1 << 31)
+       | ((uint32_t)bus << 16)
+       | ((uint32_t)slot << 11)
+       | ((uint32_t)func << 8)
+       | ((uint32_t)offset & 0xFC);
+bitir
+
+uint32_t pci_oku32(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset) basla
+    outl(0xCF8, pci_adres(bus, slot, func, offset));
+    don inl(0xCFC);
+bitir
+
+uint16_t pci_oku16(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset) basla
+    uint32_t v = pci_oku32(bus, slot, func, offset);
+    don (uint16_t)((v >> ((offset & 2) * 8)) & 0xFFFF);
+bitir
+
+uint8_t pci_oku8(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset) basla
+    uint32_t v = pci_oku32(bus, slot, func, offset);
+    don (uint8_t)((v >> ((offset & 3) * 8)) & 0xFF);
+bitir
+
+bosluk pci_yaz32(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset, uint32_t deger) basla
+    outl(0xCF8, pci_adres(bus, slot, func, offset));
+    outl(0xCFC, deger);
+bitir
+
+bosluk pci_yaz16(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset, uint16_t deger) basla
+    uint32_t v = pci_oku32(bus, slot, func, offset);
+    uint32_t shift = (offset & 2) * 8;
+    v = (v & ~(0xFFFFu << shift)) | ((uint32_t)deger << shift);
+    pci_yaz32(bus, slot, func, offset, v);
+bitir
+
+int pci_bul(uint16_t vendor, uint16_t device, uint8_t* bus, uint8_t* slot, uint8_t* func) basla
+    icin (uint16_t b = 0; b < 256; b++) basla
+        icin (uint8_t s = 0; s < 32; s++) basla
+            uint16_t v = pci_oku16((uint8_t)b, s, 0, 0x00);
+            eger (v == 0xFFFF) devamet;
+            uint8_t header = pci_oku8((uint8_t)b, s, 0, 0x0E);
+            uint8_t maxf = (header & 0x80) ? 8 : 1;
+            icin (uint8_t f = 0; f < maxf; f++) basla
+                uint16_t ven = pci_oku16((uint8_t)b, s, f, 0x00);
+                eger (ven == 0xFFFF) devamet;
+                uint16_t dev = pci_oku16((uint8_t)b, s, f, 0x02);
+                eger (ven == vendor && dev == device) basla
+                    *bus = (uint8_t)b;
+                    *slot = s;
+                    *func = f;
+                    don 1;
+                bitir
+            bitir
+        bitir
+    bitir
+    don 0;
+bitir
+
+bosluk pci_bus_master_ac(uint8_t bus, uint8_t slot, uint8_t func) basla
+    uint16_t cmd = pci_oku16(bus, slot, func, 0x04);
+    cmd = cmd | 0x0005;
+    pci_yaz16(bus, slot, func, 0x04, cmd);
+bitir
+
+uint32_t pci_bar0_oku(uint8_t bus, uint8_t slot, uint8_t func) basla
+    don pci_oku32(bus, slot, func, 0x10);
+bitir
+
+uint8_t pci_irq_oku(uint8_t bus, uint8_t slot, uint8_t func) basla
+    don pci_oku8(bus, slot, func, 0x3C);
+bitir

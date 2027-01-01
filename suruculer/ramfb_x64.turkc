@@ -2,10 +2,6 @@ dahilet <stdint.h>
 dahilet <stddef.h>
 dahilet "ramfb.h"
 
-/*
- * QEMU x86 fw_cfg IO-port uzerinden ramfb kurulumu.
- * Selector: 0x510 (16-bit), DMA adres: 0x514 (32-bit BE, yuksek sonra dusuk).
- */
 
 tanimla FW_CFG_SEL  0x510
 tanimla FW_CFG_DMA  0x514
@@ -85,7 +81,6 @@ statik tamsayi fwcfg_dma(uint32_t kontrol, uint16_t secici,
     be64_yaz(dma_tanimlayici + 8, adres);
 
     uint64_t dma_adres = (uint64_t)(uintptr_t)dma_tanimlayici;
-    /* fw_cfg DMA portu: once yuksek 32-bit, sonra dusuk 32-bit (BE). Yazma tetikler. */
     outl32(FW_CFG_DMA, bswap32((uint32_t)(dma_adres >> 32)));
     outl32(FW_CFG_DMA + 4, bswap32((uint32_t)(dma_adres & 0xFFFFFFFFu)));
 

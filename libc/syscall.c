@@ -76,3 +76,15 @@ void sys_cikis(int64_t kod) {
     __syscall6(SYS_CIKIS, (uint64_t)kod, 0, 0, 0, 0, 0);
     for(;;) { __asm__ volatile("hlt"); }
 }
+
+int64_t sys_net_dhcp(void) {
+    return __syscall6(SYS_NET_DHCP, 0, 0, 0, 0, 0, 0);
+}
+
+int64_t sys_net_ping(uint32_t ip, uint16_t seq, uint32_t timeout_ms) {
+    return __syscall6(SYS_NET_PING, (uint64_t)ip, (uint64_t)seq, (uint64_t)timeout_ms, 0, 0, 0);
+}
+
+int64_t sys_net_cfg(void* out) {
+    return __syscall6(SYS_NET_CFG, (uint64_t)out, 0, 0, 0, 0, 0);
+}

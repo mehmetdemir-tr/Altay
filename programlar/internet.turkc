@@ -1,0 +1,42 @@
+dahilet <stdio.h>
+dahilet <stdint.h>
+dahilet "syscall.h"
+
+turtanimi yapi basla
+    uint32_t ip;
+    uint32_t mask;
+    uint32_t gateway;
+    uint32_t dns;
+    uint8_t mac[6];
+    tamsayi hazir;
+bitir net_cfg_t;
+
+statik bosluk ip_yazdir(sabit karakter* etiket, uint32_t ip) basla
+    yazdir("%s%u.%u.%u.%u\n", etiket,
+        (ip >> 24) & 0xFF, (ip >> 16) & 0xFF, (ip >> 8) & 0xFF, ip & 0xFF);
+bitir
+
+tamsayi ana_fonksiyon(bosluk) basla
+    net_cfg_t cfg;
+    sys_net_cfg(&cfg);
+
+    eger (!cfg.hazir) basla
+        yazdir("[INTERNET] Ag karti hazir degil.\n");
+        don 1;
+    bitir
+
+    yazdir("[INTERNET] DHCP baslatiliyor...\n");
+    int64_t r = sys_net_dhcp();
+    eger (r < 0) basla
+        yazdir("[INTERNET] DHCP basarisiz.\n");
+        don 1;
+    bitir
+
+    sys_net_cfg(&cfg);
+    yazdir("[INTERNET] IP alindi!\n");
+    ip_yazdir("  IP      : ", cfg.ip);
+    ip_yazdir("  Maske   : ", cfg.mask);
+    ip_yazdir("  Gateway : ", cfg.gateway);
+    ip_yazdir("  DNS     : ", cfg.dns);
+    don 0;
+bitir

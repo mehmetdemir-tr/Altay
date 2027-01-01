@@ -1,0 +1,45 @@
+dahilet <stdio.h>
+dahilet <string.h>
+dahilet <stdint.h>
+dahilet "syscall.h"
+
+statik uint32_t ip_parse(sabit karakter* s) basla
+    uint32_t parts[4] = {0,0,0,0};
+    tamsayi p = 0;
+    icin (tamsayi i = 0; s[i] != 0 && p < 4; i++) basla
+        eger (s[i] == '.') basla p++; devamet; bitir
+        eger (s[i] >= '0' && s[i] <= '9') basla
+            parts[p] = parts[p] * 10 + (uint32_t)(s[i] - '0');
+        bitir
+    bitir
+    don (parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3];
+bitir
+
+tamsayi ana_fonksiyon(tamsayi argc, karakter** argv) basla
+    eger (argc < 2) basla
+        yazdir("Kullanim: ping <ip>\n");
+        yazdir("Ornek:    ping 10.0.2.2\n");
+        don 1;
+    bitir
+
+    uint32_t ip = ip_parse(argv[1]);
+    yazdir("PING PONG! %s (%u.%u.%u.%u) \n", argv[1],
+        (ip >> 24) & 0xFF, (ip >> 16) & 0xFF, (ip >> 8) & 0xFF, ip & 0xFF);
+
+    tamsayi ok = 0;
+    tamsayi fail = 0;
+    icin (uint16_t seq = 1; seq <= 4; seq++) basla
+        int64_t r = sys_net_ping(ip, seq, 1000);
+        eger (r == 0) basla
+            yazdir("64 bayt: icmp_seq=%d cevap geldi\n", (tamsayi)seq);
+            ok++;
+        bitir yoksa basla
+            yazdir("icmp_seq=%d timeout\n", (tamsayi)seq);
+            fail++;
+        bitir
+    bitir
+
+    yazdir("--- %s ping results ---\n", argv[1]);
+    yazdir("%d paket sent, %d received, %d loss\n", ok + fail, ok, fail);
+    don (fail == 0) ? 0 : 1;
+bitir

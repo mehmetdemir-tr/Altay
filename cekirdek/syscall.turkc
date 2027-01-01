@@ -5,6 +5,7 @@ dahilet "vga.h"
 dahilet "surec.h"
 dahilet "pmm.h"
 dahilet "utsname.h"
+dahilet "net.h"
 dahilet "../libc/include/sys/reboot.h"
 
 uint64_t syscall_geri_rsp;
@@ -240,6 +241,23 @@ statik int64_t sys_pipe_uygula(bosluk* fds) basla
     don boru_olustur((int32_t*)fds);
 bitir
 
+statik int64_t sys_net_dhcp_uygula(bosluk) basla
+    don (int64_t)net_dhcp();
+bitir
+
+statik int64_t sys_net_ping_uygula(uint32_t ip, uint16_t seq, uint32_t timeout_ms) basla
+    don (int64_t)net_ping(ip, seq, timeout_ms);
+bitir
+
+statik int64_t sys_net_cfg_uygula(bosluk* out) basla
+    eger (out == BOS) don -1;
+    net_cfg_t* c = net_cfg_al();
+    uint8_t* d = (uint8_t*)out;
+    uint8_t* s = (uint8_t*)c;
+    icin (boyut i = 0; i < buyukluk(net_cfg_t); i++) d[i] = s[i];
+    don 0;
+bitir
+
 int64_t syscall_listesi(syscall_cercevesi_t* c) basla
     degis (c->no) basla
     kalip SYS_CIKIS:  don sys_cikis_uygula((int64_t)c->a1);
@@ -256,6 +274,9 @@ int64_t syscall_listesi(syscall_cercevesi_t* c) basla
     kalip SYS_PIPE:   don sys_pipe_uygula((bosluk*)c->a1);
     kalip SYS_DUP2:   don sys_dup2_uygula((int64_t)c->a1, (int64_t)c->a2);
     kalip SYS_REBOOT:   don sys_reboot_uygula((int64_t)c->a1);
+    kalip SYS_NET_DHCP: don sys_net_dhcp_uygula();
+    kalip SYS_NET_PING: don sys_net_ping_uygula((uint32_t)c->a1, (uint16_t)c->a2, (uint32_t)c->a3);
+    kalip SYS_NET_CFG:  don sys_net_cfg_uygula((bosluk*)c->a1);
     varsayilan:       don -1;
     bitir
 bitir

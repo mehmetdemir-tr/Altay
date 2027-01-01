@@ -1,0 +1,522 @@
+dahilet "net.h"
+dahilet "rtl8139.h"
+dahilet "pit.h"
+dahilet "vga.h"
+
+#define ETH_TYPE_ARP  0x0806
+#define ETH_TYPE_IP   0x0800
+#define IP_PROTO_ICMP 1
+#define IP_PROTO_UDP  17
+
+statik net_cfg_t cfg;
+statik uint8_t rxbuf[1600];
+statik uint8_t txbuf[1600];
+
+turtanimi yapi __attribute__((packed)) basla
+    uint8_t  dst[6];
+    uint8_t  src[6];
+    uint16_t ethertype;
+bitir eth_hdr_t;
+
+turtanimi yapi __attribute__((packed)) basla
+    uint16_t htype;
+    uint16_t ptype;
+    uint8_t  hlen;
+    uint8_t  plen;
+    uint16_t oper;
+    uint8_t  sha[6];
+    uint32_t spa;
+    uint8_t  tha[6];
+    uint32_t tpa;
+bitir arp_pkt_t;
+
+turtanimi yapi __attribute__((packed)) basla
+    uint8_t ver_ihl;
+    uint8_t tos;
+    uint16_t total_len;
+    uint16_t id;
+    uint16_t flags_frag;
+    uint8_t ttl;
+    uint8_t proto;
+    uint16_t checksum;
+    uint32_t src;
+    uint32_t dst;
+bitir ip_hdr_t;
+
+turtanimi yapi __attribute__((packed)) basla
+    uint8_t type;
+    uint8_t code;
+    uint16_t checksum;
+    uint16_t id;
+    uint16_t seq;
+bitir icmp_hdr_t;
+
+turtanimi yapi __attribute__((packed)) basla
+    uint16_t src_port;
+    uint16_t dst_port;
+    uint16_t len;
+    uint16_t checksum;
+bitir udp_hdr_t;
+
+turtanimi yapi __attribute__((packed)) basla
+    uint8_t op, htype, hlen, hops;
+    uint32_t xid;
+    uint16_t secs, flags;
+    uint32_t ciaddr, yiaddr, siaddr, giaddr;
+    uint8_t chaddr[16];
+    uint8_t sname[64];
+    uint8_t file[128];
+    uint32_t magic;
+    uint8_t options[312];
+bitir dhcp_pkt_t;
+
+statik satirici uint16_t bswap16(uint16_t v) basla
+    don (uint16_t)((v << 8) | (v >> 8));
+bitir
+statik satirici uint32_t bswap32(uint32_t v) basla
+    don ((v & 0xFF000000u) >> 24) | ((v & 0x00FF0000u) >> 8) | ((v & 0x0000FF00u) << 8) | ((v & 0x000000FFu) << 24);
+bitir
+statik satirici uint16_t htons(uint16_t v) basla don bswap16(v); bitir
+statik satirici uint16_t ntohs(uint16_t v) basla don bswap16(v); bitir
+statik satirici uint32_t htonl(uint32_t v) basla don bswap32(v); bitir
+statik satirici uint32_t ntohl(uint32_t v) basla don bswap32(v); bitir
+
+statik bosluk memkopyala(uint8_t* d, sabit uint8_t* s, uint32_t n) basla
+    icin (uint32_t i = 0; i < n; i++) d[i] = s[i];
+bitir
+statik bosluk memsifirla(uint8_t* d, uint32_t n) basla
+    icin (uint32_t i = 0; i < n; i++) d[i] = 0;
+bitir
+statik int memeq(sabit uint8_t* a, sabit uint8_t* b, uint32_t n) basla
+    icin (uint32_t i = 0; i < n; i++) eger (a[i] != b[i]) don 0;
+    don 1;
+bitir
+
+statik uint16_t checksum16(sabit uint8_t* data, uint32_t len) basla
+    uint32_t sum = 0;
+    icin (uint32_t i = 0; i + 1 < len; i += 2) basla
+        sum += (uint16_t)((data[i] << 8) | data[i + 1]);
+    bitir
+    eger (len & 1) basla
+        sum += (uint16_t)(data[len - 1] << 8);
+    bitir
+    sirada (sum >> 16) basla
+        sum = (sum & 0xFFFF) + (sum >> 16);
+    bitir
+    don (uint16_t)(~sum);
+bitir
+
+#define ARP_MAX 8
+statik uint32_t arp_ip[ARP_MAX];
+statik uint8_t arp_mac[ARP_MAX][6];
+statik int arp_say = 0;
+
+statik bosluk arp_kaydet(uint32_t ip, sabit uint8_t mac[6]) basla
+    icin (tamsayi i = 0; i < arp_say; i++) basla
+        eger (arp_ip[i] == ip) basla
+            memkopyala(arp_mac[i], mac, 6);
+            don;
+        bitir
+    bitir
+    eger (arp_say < ARP_MAX) basla
+        arp_ip[arp_say] = ip;
+        memkopyala(arp_mac[arp_say], mac, 6);
+        arp_say++;
+    bitir
+bitir
+
+statik int arp_bul(uint32_t ip, uint8_t mac[6]) basla
+    icin (tamsayi i = 0; i < arp_say; i++) basla
+        eger (arp_ip[i] == ip) basla
+            memkopyala(mac, arp_mac[i], 6);
+            don 1;
+        bitir
+    bitir
+    don 0;
+bitir
+
+statik bosluk eth_gonder(sabit uint8_t dst[6], uint16_t ethertype, sabit uint8_t* payload, uint32_t plen) basla
+    eth_hdr_t* eh = (eth_hdr_t*)txbuf;
+    memkopyala(eh->dst, dst, 6);
+    memkopyala(eh->src, cfg.mac, 6);
+    eh->ethertype = htons(ethertype);
+    memkopyala(txbuf + buyukluk(eth_hdr_t), payload, plen);
+    uint32_t total = (uint32_t)buyukluk(eth_hdr_t) + plen;
+    eger (total < 60) total = 60;
+    rtl8139_gonder(txbuf, (uint16_t)total);
+bitir
+
+statik bosluk arp_istek(uint32_t hedef_ip) basla
+    arp_pkt_t p;
+    memsifirla((uint8_t*)&p, buyukluk(p));
+    p.htype = htons(1);
+    p.ptype = htons(ETH_TYPE_IP);
+    p.hlen = 6;
+    p.plen = 4;
+    p.oper = htons(1);
+    memkopyala(p.sha, cfg.mac, 6);
+    p.spa = htonl(cfg.ip);
+    memsifirla(p.tha, 6);
+    p.tpa = htonl(hedef_ip);
+    uint8_t bcast[6] = {0xFF,0xFF,0xFF,0xFF,0xFF,0xFF};
+    eth_gonder(bcast, ETH_TYPE_ARP, (uint8_t*)&p, buyukluk(p));
+bitir
+
+statik bosluk arp_cevapla(arp_pkt_t* req) basla
+    arp_pkt_t p;
+    memsifirla((uint8_t*)&p, buyukluk(p));
+    p.htype = htons(1);
+    p.ptype = htons(ETH_TYPE_IP);
+    p.hlen = 6;
+    p.plen = 4;
+    p.oper = htons(2);
+    memkopyala(p.sha, cfg.mac, 6);
+    p.spa = htonl(cfg.ip);
+    memkopyala(p.tha, req->sha, 6);
+    p.tpa = req->spa;
+    eth_gonder(req->sha, ETH_TYPE_ARP, (uint8_t*)&p, buyukluk(p));
+bitir
+
+statik int arp_coz(uint32_t ip, uint8_t mac[6]) basla
+    eger (arp_bul(ip, mac)) don 1;
+    eger (ip == 0xFFFFFFFF) basla
+        icin (tamsayi i=0;i<6;i++) mac[i]=0xFF;
+        don 1;
+    bitir
+    arp_istek(ip);
+    uint64_t bas = pit_tik_sayisi();
+    sirada ((pit_tik_sayisi() - bas) < 200) basla
+        net_poll();
+        eger (arp_bul(ip, mac)) don 1;
+    bitir
+    don 0;
+bitir
+
+statik uint16_t ip_id_sayac = 1;
+
+statik bosluk ip_gonder(uint32_t dst_ip, uint8_t proto, sabit uint8_t* payload, uint32_t plen) basla
+    uint32_t hedef = dst_ip;
+    eger (cfg.gateway != 0 && cfg.mask != 0) basla
+        eger ((dst_ip & cfg.mask) != (cfg.ip & cfg.mask)) hedef = cfg.gateway;
+    bitir
+    uint8_t dst_mac[6];
+    eger (!arp_coz(hedef, dst_mac)) don;
+
+    uint8_t pkt[1500];
+    ip_hdr_t* ip = (ip_hdr_t*)pkt;
+    memsifirla(pkt, buyukluk(ip_hdr_t));
+    ip->ver_ihl = 0x45;
+    ip->tos = 0;
+    ip->total_len = htons((uint16_t)(buyukluk(ip_hdr_t) + plen));
+    ip->id = htons(ip_id_sayac++);
+    ip->flags_frag = htons(0);
+    ip->ttl = 64;
+    ip->proto = proto;
+    ip->checksum = 0;
+    ip->src = htonl(cfg.ip);
+    ip->dst = htonl(dst_ip);
+    ip->checksum = htons(checksum16((uint8_t*)ip, buyukluk(ip_hdr_t)));
+    memkopyala(pkt + buyukluk(ip_hdr_t), payload, plen);
+    eth_gonder(dst_mac, ETH_TYPE_IP, pkt, (uint32_t)buyukluk(ip_hdr_t) + plen);
+bitir
+
+
+statik degisken int icmp_cevap_geldi = 0;
+statik degisken uint16_t icmp_cevap_seq = 0;
+statik degisken uint32_t icmp_cevap_ip = 0;
+
+statik bosluk icmp_isle(sabit uint8_t* data, uint32_t len, uint32_t src_ip) basla
+    eger (len < buyukluk(icmp_hdr_t)) don;
+    icmp_hdr_t* ic = (icmp_hdr_t*)data;
+    eger (ic->type == 8) basla
+        uint8_t reply[1500];
+        uint32_t rlen = len;
+        eger (rlen > buyukluk(reply)) rlen = buyukluk(reply);
+        memkopyala(reply, data, rlen);
+        icmp_hdr_t* r = (icmp_hdr_t*)reply;
+        r->type = 0;
+        r->code = 0;
+        r->checksum = 0;
+        r->checksum = htons(checksum16(reply, rlen));
+        ip_gonder(src_ip, IP_PROTO_ICMP, reply, rlen);
+    bitir yoksa eger (ic->type == 0) basla
+        icmp_cevap_geldi = 1;
+        icmp_cevap_seq = ntohs(ic->seq);
+        icmp_cevap_ip = src_ip;
+    bitir
+bitir
+
+int net_ping(uint32_t hedef_ip, uint16_t seq, uint32_t timeout_ms) basla
+    eger (!cfg.hazir) don -1;
+
+    uint8_t pkt[64];
+    memsifirla(pkt, buyukluk(pkt));
+    icmp_hdr_t* ic = (icmp_hdr_t*)pkt;
+    ic->type = 8;
+    ic->code = 0;
+    ic->id = htons(0x1234);
+    ic->seq = htons(seq);
+    sabit karakter* msg = "ALTAY-PING";
+    uint32_t plen = buyukluk(icmp_hdr_t) + 32;
+    memkopyala(pkt + buyukluk(icmp_hdr_t), (sabit uint8_t*)msg, 10);
+    ic->checksum = 0;
+    ic->checksum = htons(checksum16(pkt, plen));
+
+    icmp_cevap_geldi = 0;
+    icmp_cevap_seq = 0;
+    icmp_cevap_ip = 0;
+
+    ip_gonder(hedef_ip, IP_PROTO_ICMP, pkt, plen);
+
+    uint64_t bas = pit_tik_sayisi();
+    uint64_t bekle_tik = (timeout_ms / 10);
+    eger (bekle_tik < 1) bekle_tik = 1;
+    sirada ((pit_tik_sayisi() - bas) < bekle_tik + 200) basla
+        net_poll();
+        eger (icmp_cevap_geldi && icmp_cevap_seq == seq) don 0;
+    bitir
+    don -1;
+bitir
+
+statik degisken uint8_t udp_rx_buf[1500];
+statik degisken uint32_t udp_rx_len = 0;
+statik degisken uint16_t udp_rx_port = 0;
+statik degisken uint32_t udp_rx_src_ip = 0;
+statik degisken int udp_rx_hazir = 0;
+
+statik bosluk udp_isle(sabit uint8_t* data, uint32_t len, uint32_t src_ip) basla
+    eger (len < buyukluk(udp_hdr_t)) don;
+    udp_hdr_t* uh = (udp_hdr_t*)data;
+    uint16_t dport = ntohs(uh->dst_port);
+    uint16_t sport = ntohs(uh->src_port);
+    uint16_t ulen = ntohs(uh->len);
+    eger (ulen < buyukluk(udp_hdr_t) || ulen > len) don;
+    uint32_t payload_len = ulen - (uint32_t)buyukluk(udp_hdr_t);
+    eger (payload_len > buyukluk(udp_rx_buf)) payload_len = buyukluk(udp_rx_buf);
+    memkopyala((uint8_t*)udp_rx_buf, data + buyukluk(udp_hdr_t), payload_len);
+    udp_rx_len = payload_len;
+    udp_rx_port = dport;
+    udp_rx_src_ip = src_ip;
+    (bosluk)sport;
+    udp_rx_hazir = 1;
+bitir
+
+statik bosluk udp_gonder(uint32_t dst_ip, uint16_t src_port, uint16_t dst_port, sabit uint8_t* payload, uint32_t plen) basla
+    uint8_t pkt[1500];
+    eger (plen + buyukluk(udp_hdr_t) > buyukluk(pkt)) don;
+    udp_hdr_t* uh = (udp_hdr_t*)pkt;
+    uh->src_port = htons(src_port);
+    uh->dst_port = htons(dst_port);
+    uh->len = htons((uint16_t)(buyukluk(udp_hdr_t) + plen));
+    uh->checksum = 0;
+    memkopyala(pkt + buyukluk(udp_hdr_t), payload, plen);
+    ip_gonder(dst_ip, IP_PROTO_UDP, pkt, (uint32_t)buyukluk(udp_hdr_t) + plen);
+bitir
+
+#define DHCPDISCOVER 1
+#define DHCPOFFER    2
+#define DHCPREQUEST  3
+#define DHCPACK      5
+#define OPT_SUBNET_MASK   1
+#define OPT_ROUTER        3
+#define OPT_DNS_SERVER    6
+#define OPT_REQ_IP       50
+#define OPT_DHCP_TYPE    53
+#define OPT_DHCP_SERVER  54
+#define OPT_END         255
+
+statik int dhcp_once_al(uint32_t xid, uint8_t beklenen_tip, uint32_t* out_yiaddr, uint32_t* out_mask, uint32_t* out_gw, uint32_t* out_dns) basla
+    uint64_t bas = pit_tik_sayisi();
+    sirada ((pit_tik_sayisi() - bas) < 500) basla
+        net_poll();
+        eger (!udp_rx_hazir) devamet;
+        eger (udp_rx_port != 68) basla udp_rx_hazir = 0; devamet; bitir
+        dhcp_pkt_t* r = (dhcp_pkt_t*)udp_rx_buf;
+        eger (udp_rx_len < 240) basla udp_rx_hazir = 0; devamet; bitir
+        eger (ntohl(r->magic) != 0x63825363) basla udp_rx_hazir = 0; devamet; bitir
+        eger (ntohl(r->xid) != xid) basla udp_rx_hazir = 0; devamet; bitir
+
+        uint8_t tip = 0;
+        uint32_t mask = 0, gw = 0, dns = 0;
+        icin (tamsayi i = 0; i < 308; ) basla
+            uint8_t opt = r->options[i];
+            eger (opt == OPT_END) kir;
+            eger (opt == 0) basla i++; devamet; bitir
+            uint8_t l = r->options[i+1];
+            uint8_t* v = &r->options[i+2];
+            eger (opt == OPT_DHCP_TYPE && l == 1) tip = v[0];
+            yoksa eger (opt == OPT_SUBNET_MASK && l == 4) mask = (uint32_t)v[0] | ((uint32_t)v[1]<<8) | ((uint32_t)v[2]<<16) | ((uint32_t)v[3]<<24);
+            yoksa eger (opt == OPT_ROUTER && l >= 4) gw = (uint32_t)v[0] | ((uint32_t)v[1]<<8) | ((uint32_t)v[2]<<16) | ((uint32_t)v[3]<<24);
+            yoksa eger (opt == OPT_DNS_SERVER && l >= 4) dns = (uint32_t)v[0] | ((uint32_t)v[1]<<8) | ((uint32_t)v[2]<<16) | ((uint32_t)v[3]<<24);
+            i += 2 + l;
+        bitir
+        udp_rx_hazir = 0;
+        eger (tip != beklenen_tip) devamet;
+        *out_yiaddr = ntohl(r->yiaddr);
+        *out_mask = ntohl(mask);
+        *out_gw = ntohl(gw);
+        *out_dns = ntohl(dns);
+        don 1;
+    bitir
+    don 0;
+bitir
+
+int net_dhcp(bosluk) basla
+    eger (!cfg.hazir) don -1;
+
+    uint32_t xid = (uint32_t)(pit_tik_sayisi() ^ 0xA5A5A5A5u ^ ((uint32_t)cfg.mac[5] << 24));
+
+    dhcp_pkt_t pkt;
+    memsifirla((uint8_t*)&pkt, buyukluk(pkt));
+    pkt.op = 1; pkt.htype = 1; pkt.hlen = 6;
+    pkt.xid = htonl(xid);
+    pkt.flags = htons(0x8000);
+    memkopyala(pkt.chaddr, cfg.mac, 6);
+    pkt.magic = htonl(0x63825363);
+    int o = 0;
+    pkt.options[o++] = OPT_DHCP_TYPE; pkt.options[o++] = 1; pkt.options[o++] = DHCPDISCOVER;
+    pkt.options[o++] = 55; pkt.options[o++] = 3; pkt.options[o++] = OPT_SUBNET_MASK; pkt.options[o++] = OPT_ROUTER; pkt.options[o++] = OPT_DNS_SERVER;
+    pkt.options[o++] = OPT_END;
+
+    udp_rx_hazir = 0;
+    udp_gonder(0xFFFFFFFF, 68, 67, (uint8_t*)&pkt, buyukluk(pkt));
+
+    uint32_t yi=0, mask=0, gw=0, dns=0;
+    eger (!dhcp_once_al(xid, DHCPOFFER, &yi, &mask, &gw, &dns)) don -1;
+
+    memsifirla((uint8_t*)&pkt, buyukluk(pkt));
+    pkt.op = 1; pkt.htype = 1; pkt.hlen = 6;
+    pkt.xid = htonl(xid);
+    pkt.flags = htons(0x8000);
+    memkopyala(pkt.chaddr, cfg.mac, 6);
+    pkt.magic = htonl(0x63825363);
+    o = 0;
+    pkt.options[o++] = OPT_DHCP_TYPE; pkt.options[o++] = 1; pkt.options[o++] = DHCPREQUEST;
+    pkt.options[o++] = OPT_REQ_IP; pkt.options[o++] = 4;
+    pkt.options[o++] = (uint8_t)((yi >> 24) & 0xFF);
+    pkt.options[o++] = (uint8_t)((yi >> 16) & 0xFF);
+    pkt.options[o++] = (uint8_t)((yi >> 8) & 0xFF);
+    pkt.options[o++] = (uint8_t)(yi & 0xFF);
+    pkt.options[o++] = OPT_END;
+
+    udp_rx_hazir = 0;
+    udp_gonder(0xFFFFFFFF, 68, 67, (uint8_t*)&pkt, buyukluk(pkt));
+
+    uint32_t yi2=0, mask2=0, gw2=0, dns2=0;
+    eger (!dhcp_once_al(xid, DHCPACK, &yi2, &mask2, &gw2, &dns2)) don -1;
+
+    cfg.ip = yi2;
+    cfg.mask = mask2;
+    cfg.gateway = gw2;
+    cfg.dns = dns2;
+    don 0;
+bitir
+
+bosluk net_poll(bosluk) basla
+    eger (!cfg.hazir) don;
+    int n = rtl8139_al(rxbuf, (uint16_t)buyukluk(rxbuf));
+    eger (n <= 0) don;
+    eger (n < (int)buyukluk(eth_hdr_t)) don;
+
+    eth_hdr_t* eh = (eth_hdr_t*)rxbuf;
+    uint16_t et = ntohs(eh->ethertype);
+    uint8_t* payload = rxbuf + buyukluk(eth_hdr_t);
+    uint32_t plen = (uint32_t)n - (uint32_t)buyukluk(eth_hdr_t);
+
+    eger (et == ETH_TYPE_ARP) basla
+        eger (plen < buyukluk(arp_pkt_t)) don;
+        arp_pkt_t* ap = (arp_pkt_t*)payload;
+        arp_kaydet(ntohl(ap->spa), ap->sha);
+        eger (ntohs(ap->oper) == 1 && ntohl(ap->tpa) == cfg.ip) basla
+            arp_cevapla(ap);
+        bitir
+        don;
+    bitir
+
+    eger (et == ETH_TYPE_IP) basla
+        eger (plen < buyukluk(ip_hdr_t)) don;
+        ip_hdr_t* ip = (ip_hdr_t*)payload;
+        uint32_t ihl = (ip->ver_ihl & 0x0F) * 4;
+        eger (ihl < 20 || plen < ihl) don;
+        uint32_t src_ip = ntohl(ip->src);
+        uint8_t* ip_payload = payload + ihl;
+        uint32_t ip_plen = ntohs(ip->total_len);
+        eger (ip_plen > plen) ip_plen = plen;
+        eger (ip_plen < ihl) don;
+        ip_plen -= ihl;
+
+        eger (ip->proto == IP_PROTO_ICMP) basla
+            icmp_isle(ip_payload, ip_plen, src_ip);
+        bitir yoksa eger (ip->proto == IP_PROTO_UDP) basla
+            udp_isle(ip_payload, ip_plen, src_ip);
+        bitir
+        don;
+    bitir
+bitir
+
+bosluk net_baslat(bosluk) basla
+    cfg.ip = 0;
+    cfg.mask = 0;
+    cfg.gateway = 0;
+    cfg.dns = 0;
+    cfg.hazir = 0;
+
+    eger (!rtl8139_baslat()) basla
+        yazdirk("[ !! ] RTL8139 not found.\n", 0x0C);
+        don;
+    bitir
+    rtl8139_mac_al(cfg.mac);
+    cfg.hazir = 1;
+
+    yazdirk("[ OK ] MAC: ", 0x0A);
+    sabit karakter* hx = "0123456789ABCDEF";
+    icin (tamsayi i = 0; i < 6; i++) basla
+        karakter b[3];
+        b[0] = hx[(cfg.mac[i] >> 4) & 0xF];
+        b[1] = hx[cfg.mac[i] & 0xF];
+        b[2] = 0;
+        yazdirk(b, 0x0F);
+        eger (i < 5) yazdirk(":", 0x07);
+    bitir
+    yazdirk("\n", 0x07);
+bitir
+
+int net_hazir_mi(bosluk) basla don cfg.hazir; bitir
+net_cfg_t* net_cfg_al(bosluk) basla don &cfg; bitir
+
+uint32_t net_ip_parse(sabit karakter* s) basla
+    uint32_t parts[4] = {0,0,0,0};
+    tamsayi p = 0;
+    icin (tamsayi i = 0; s[i] != 0 && p < 4; i++) basla
+        eger (s[i] == '.') basla p++; devamet; bitir
+        eger (s[i] >= '0' && s[i] <= '9') basla
+            parts[p] = parts[p] * 10 + (uint32_t)(s[i] - '0');
+        bitir
+    bitir
+    don (parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3];
+bitir
+
+bosluk net_ip_yaz(uint32_t ip, karakter* out) basla
+    uint8_t a = (uint8_t)((ip >> 24) & 0xFF);
+    uint8_t b = (uint8_t)((ip >> 16) & 0xFF);
+    uint8_t c = (uint8_t)((ip >> 8) & 0xFF);
+    uint8_t d = (uint8_t)(ip & 0xFF);
+    karakter tmp[16];
+    tamsayi pos = 0;
+    uint8_t v[4]; v[0]=a; v[1]=b; v[2]=c; v[3]=d;
+    icin (tamsayi k=0;k<4;k++) basla
+        uint8_t val = v[k];
+        karakter buf[4];
+        tamsayi bi = 0;
+        eger (val == 0) basla buf[bi++]='0'; bitir
+        yoksa basla
+            karakter t2[4]; tamsayi ti=0;
+            sirada (val > 0) basla t2[ti++] = (karakter)('0' + (val % 10)); val = val / 10; bitir
+            sirada (ti > 0) basla ti--; buf[bi++] = t2[ti]; bitir
+        bitir
+        icin (tamsayi j=0;j<bi;j++) tmp[pos++] = buf[j];
+        eger (k < 3) tmp[pos++] = '.';
+    bitir
+    tmp[pos] = 0;
+    icin (tamsayi i=0;i<=pos;i++) out[i]=tmp[i];
+bitir

@@ -18,6 +18,9 @@
 #define SYS_PIPE    11
 #define SYS_DUP2    12
 #define SYS_REBOOT 13
+#define SYS_NET_DHCP 14
+#define SYS_NET_PING 15
+#define SYS_NET_CFG  16
 
 typedef struct syscall_cercevesi {
     uint64_t no;
@@ -37,6 +40,9 @@ int64_t sys_kapat(int64_t fd);
 int64_t sys_dizin_oku(const char* yol, uint32_t indeks, char* isim_tampon);
 int64_t sys_execve(const char* yol, const char* const* argv);
 void sys_cikis(int64_t kod);
+int64_t sys_net_dhcp(void);
+int64_t sys_net_ping(uint32_t ip, uint16_t seq, uint32_t timeout_ms);
+int64_t sys_net_cfg(void* out);
 
 
 extern uint64_t syscall_geri_rsp;

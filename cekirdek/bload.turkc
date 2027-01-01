@@ -122,6 +122,21 @@ int64_t sys_dosya_calistir(sabit karakter* yol, sabit karakter* sabit* argv) bas
         giris_adresi = PROGRAM_TABAN_ADRESI;
     bitir
 
+    /* argv'yi CR3 degismeden once kernel tamponuna kopyala */
+    statik karakter argv_tampon[16][128];
+    tamsayi argc = 0;
+    eger (argv != BOS) basla
+        sirada (argv[argc] != BOS && argc < 15) basla
+            tamsayi j = 0;
+            sirada (argv[argc][j] != '\0' && j < 127) basla
+                argv_tampon[argc][j] = argv[argc][j];
+                j++;
+            bitir
+            argv_tampon[argc][j] = '\0';
+            argc++;
+        bitir
+    bitir
+
     uint64_t eski_cr3 = vmm_mevcut_cr3();
     pcb_t* aktif_pcb = aktif_surec_al();
     uint64_t eski_pcb_cr3 = eski_cr3;
@@ -153,18 +168,15 @@ int64_t sys_dosya_calistir(sabit karakter* yol, sabit karakter* sabit* argv) bas
     uint64_t kopya_alan = 0x7E0000ULL;
     karakter** hedef_argv = (karakter**)kopya_alan;
     karakter* str_alan = (karakter*)(kopya_alan + 16 * buyukluk(karakter*));
-    tamsayi argc = 0;
 
-    eger (argv != BOS) basla
-        sirada (argv[argc] != BOS && argc < 15) basla
-            hedef_argv[argc] = str_alan;
-            sabit karakter* s = argv[argc];
-            sirada (*s != '\0') basla
-                *str_alan++ = *s++;
-            bitir
-            *str_alan++ = '\0';
-            argc++;
+    icin (tamsayi ai = 0; ai < argc; ai++) basla
+        hedef_argv[ai] = str_alan;
+        tamsayi j = 0;
+        sirada (argv_tampon[ai][j] != '\0') basla
+            *str_alan++ = argv_tampon[ai][j];
+            j++;
         bitir
+        *str_alan++ = '\0';
     bitir
     hedef_argv[argc] = BOS;
 

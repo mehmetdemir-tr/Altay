@@ -156,7 +156,7 @@ menuconfig:
 	python3 -B menuconfig.py
 
 run: $(ISO)
-	qemu-system-x86_64 -m $(CONFIG_QEMU_MEMORY) -cdrom $(ISO)
+	qemu-system-x86_64 -m $(CONFIG_QEMU_MEMORY) -cdrom $(ISO) -nic user,model=rtl8139
 
 clean:
 	rm -rf $(BUILD_DIR)
