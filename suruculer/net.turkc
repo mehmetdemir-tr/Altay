@@ -1,5 +1,6 @@
 dahilet "net.h"
 dahilet "rtl8139.h"
+dahilet "rtl8169.h"
 dahilet "pit.h"
 dahilet "vga.h"
 
@@ -7,6 +8,23 @@ dahilet "vga.h"
 #define ETH_TYPE_IP   0x0800
 #define IP_PROTO_ICMP 1
 #define IP_PROTO_UDP  17
+
+statik int aktif_surucu = 0;
+
+statik int nic_gonder(sabit uint8_t* veri, uint16_t uzunluk) basla
+    eger (aktif_surucu == 1) don rtl8139_gonder(veri, uzunluk);
+    eger (aktif_surucu == 2) don rtl8169_gonder(veri, uzunluk);
+    don -1;
+bitir
+statik int nic_al(uint8_t* tampon, uint16_t tampon_boyutu) basla
+    eger (aktif_surucu == 1) don rtl8139_al(tampon, tampon_boyutu);
+    eger (aktif_surucu == 2) don rtl8169_al(tampon, tampon_boyutu);
+    don 0;
+bitir
+statik bosluk nic_mac_al(uint8_t mac[6]) basla
+    eger (aktif_surucu == 1) rtl8139_mac_al(mac);
+    eger (aktif_surucu == 2) rtl8169_mac_al(mac);
+bitir
 
 statik net_cfg_t cfg;
 statik uint8_t rxbuf[1600];
@@ -143,7 +161,7 @@ statik bosluk eth_gonder(sabit uint8_t dst[6], uint16_t ethertype, sabit uint8_t
     memkopyala(txbuf + buyukluk(eth_hdr_t), payload, plen);
     uint32_t total = (uint32_t)buyukluk(eth_hdr_t) + plen;
     eger (total < 60) total = 60;
-    rtl8139_gonder(txbuf, (uint16_t)total);
+    nic_gonder(txbuf, (uint16_t)total);
 bitir
 
 statik bosluk arp_istek(uint32_t hedef_ip) basla
@@ -219,7 +237,6 @@ statik bosluk ip_gonder(uint32_t dst_ip, uint8_t proto, sabit uint8_t* payload, 
     memkopyala(pkt + buyukluk(ip_hdr_t), payload, plen);
     eth_gonder(dst_mac, ETH_TYPE_IP, pkt, (uint32_t)buyukluk(ip_hdr_t) + plen);
 bitir
-
 
 statik degisken int icmp_cevap_geldi = 0;
 statik degisken uint16_t icmp_cevap_seq = 0;
@@ -414,7 +431,7 @@ bitir
 
 bosluk net_poll(bosluk) basla
     eger (!cfg.hazir) don;
-    int n = rtl8139_al(rxbuf, (uint16_t)buyukluk(rxbuf));
+    int n = nic_al(rxbuf, (uint16_t)buyukluk(rxbuf));
     eger (n <= 0) don;
     eger (n < (int)buyukluk(eth_hdr_t)) don;
 
@@ -460,15 +477,22 @@ bosluk net_baslat(bosluk) basla
     cfg.gateway = 0;
     cfg.dns = 0;
     cfg.hazir = 0;
+    aktif_surucu = 0;
 
-    eger (!rtl8139_baslat()) basla
-        yazdirk("[ !! ] RTL8139 not found.\n", 0x0C);
+    eger (rtl8139_baslat()) basla
+        aktif_surucu = 1;
+        nic_mac_al(cfg.mac);
+        cfg.hazir = 1;
+        yazdirk("[ OK ] RTL8139 hazir. MAC: ", 0x0A);
+    bitir yoksa eger (rtl8169_baslat()) basla
+        aktif_surucu = 2;
+        nic_mac_al(cfg.mac);
+        cfg.hazir = 1;
+        yazdirk("[ OK ] RTL8168 hazir. MAC: ", 0x0A);
+    bitir yoksa basla
+        yazdirk("[ !! ] Ag karti bulunamadi.\n", 0x0C);
         don;
     bitir
-    rtl8139_mac_al(cfg.mac);
-    cfg.hazir = 1;
-
-    yazdirk("[ OK ] MAC: ", 0x0A);
     sabit karakter* hx = "0123456789ABCDEF";
     icin (tamsayi i = 0; i < 6; i++) basla
         karakter b[3];

@@ -1,0 +1,266 @@
+dahilet "rtl8169.h"
+dahilet "pci.h"
+dahilet "pmm.h"
+dahilet "vga.h"
+
+statik satirici bosluk outb_io(uint16_t port, uint8_t val) basla
+    __asm__ degisken ("outb %0, %1" : : "a"(val), "Nd"(port));
+bitir
+statik satirici bosluk outw_io(uint16_t port, uint16_t val) basla
+    __asm__ degisken ("outw %0, %1" : : "a"(val), "Nd"(port));
+bitir
+statik satirici bosluk outl_io(uint16_t port, uint32_t val) basla
+    __asm__ degisken ("outl %0, %1" : : "a"(val), "Nd"(port));
+bitir
+statik satirici uint8_t inb_io(uint16_t port) basla
+    uint8_t r; __asm__ degisken ("inb %1, %0" : "=a"(r) : "Nd"(port)); don r;
+bitir
+statik satirici uint16_t inw_io(uint16_t port) basla
+    uint16_t r; __asm__ degisken ("inw %1, %0" : "=a"(r) : "Nd"(port)); don r;
+bitir
+statik satirici uint32_t inl_io(uint16_t port) basla
+    uint32_t r; __asm__ degisken ("inl %1, %0" : "=a"(r) : "Nd"(port)); don r;
+bitir
+
+#define REG_IDR0      0x00
+#define REG_TNPDS_L   0x20
+#define REG_TNPDS_H   0x24
+#define REG_CR        0x37
+#define REG_TPPOLL    0x38
+#define REG_IMR       0x3C
+#define REG_ISR       0x3E
+#define REG_TCR       0x40
+#define REG_RCR       0x44
+#define REG_9346CR    0x50
+#define REG_CONFIG1   0x52
+#define REG_RMS       0xDA
+#define REG_CPLUS     0xE0
+#define REG_RDSAR_L   0xE4
+#define REG_RDSAR_H   0xE8
+
+#define DESC_OWN  0x80000000u
+#define DESC_EOR  0x40000000u
+#define DESC_FS   0x20000000u
+#define DESC_LS   0x10000000u
+
+turtanimi yapi __attribute__((packed)) basla
+    uint32_t opts1;
+    uint32_t opts2;
+    uint32_t addr_lo;
+    uint32_t addr_hi;
+bitir rtl_desc_t;
+
+statik uint32_t mmio_base = 0;
+statik uint16_t io_base = 0;
+statik int use_mmio = 0;
+statik uint8_t mac_addr[6];
+statik int hazir = 0;
+
+#define RX_DESC_COUNT 64
+#define TX_DESC_COUNT 16
+#define RX_BUF_SIZE 2048
+#define TX_BUF_SIZE 2048
+
+statik rtl_desc_t* rx_descs;
+statik rtl_desc_t* tx_descs;
+statik uint8_t* rx_bufs[RX_DESC_COUNT];
+statik uint8_t* tx_bufs[TX_DESC_COUNT];
+statik uint32_t rx_descs_phys;
+statik uint32_t tx_descs_phys;
+statik uint32_t rx_bufs_phys[RX_DESC_COUNT];
+statik uint32_t tx_bufs_phys[TX_DESC_COUNT];
+statik uint16_t rx_cur = 0;
+statik uint16_t tx_cur = 0;
+
+statik satirici uint8_t reg8(uint16_t r) basla
+    eger (use_mmio) don *((degisken uint8_t*)(uint64_t)(mmio_base + r));
+    don inb_io(io_base + r);
+bitir
+statik satirici uint16_t reg16(uint16_t r) basla
+    eger (use_mmio) don *((degisken uint16_t*)(uint64_t)(mmio_base + r));
+    don inw_io(io_base + r);
+bitir
+statik satirici uint32_t reg32(uint16_t r) basla
+    eger (use_mmio) don *((degisken uint32_t*)(uint64_t)(mmio_base + r));
+    don inl_io(io_base + r);
+bitir
+statik satirici bosluk wreg8(uint16_t r, uint8_t v) basla
+    eger (use_mmio) *((degisken uint8_t*)(uint64_t)(mmio_base + r)) = v;
+    yoksa outb_io(io_base + r, v);
+bitir
+statik satirici bosluk wreg16(uint16_t r, uint16_t v) basla
+    eger (use_mmio) *((degisken uint16_t*)(uint64_t)(mmio_base + r)) = v;
+    yoksa outw_io(io_base + r, v);
+bitir
+statik satirici bosluk wreg32(uint16_t r, uint32_t v) basla
+    eger (use_mmio) *((degisken uint32_t*)(uint64_t)(mmio_base + r)) = v;
+    yoksa outl_io(io_base + r, v);
+bitir
+
+int rtl8169_var_mi(bosluk) basla don hazir; bitir
+bosluk rtl8169_mac_al(uint8_t mac[6]) basla
+    icin (tamsayi i=0;i<6;i++) mac[i]=mac_addr[i];
+bitir
+
+statik bosluk bekle(bosluk) basla
+    icin (degisken tamsayi i=0;i<1000000;i++) basla __asm__ degisken("nop"); bitir
+bitir
+
+statik int probe_id(uint16_t dev) basla
+    don (dev == 0x8168 || dev == 0x8161 || dev == 0x8169 || dev == 0x8136 || dev == 0x2502 || dev == 0x2600 || dev == 0x3000);
+bitir
+
+int rtl8169_baslat(bosluk) basla
+    uint8_t bus=0, slot=0, func=0;
+    int bulundu = 0;
+
+    icin (uint16_t b = 0; b < 256 && !bulundu; b++) basla
+        icin (uint8_t s = 0; s < 32 && !bulundu; s++) basla
+            uint16_t v = pci_oku16((uint8_t)b, s, 0, 0x00);
+            eger (v == 0xFFFF) devamet;
+            uint8_t header = pci_oku8((uint8_t)b, s, 0, 0x0E);
+            uint8_t maxf = (header & 0x80) ? 8 : 1;
+            icin (uint8_t f = 0; f < maxf; f++) basla
+                uint16_t ven = pci_oku16((uint8_t)b, s, f, 0x00);
+                uint16_t dev = pci_oku16((uint8_t)b, s, f, 0x02);
+                eger (ven == 0x10EC && probe_id(dev)) basla
+                    bus=(uint8_t)b; slot=s; func=f; bulundu=1; kir;
+                bitir
+            bitir
+        bitir
+    bitir
+    eger (!bulundu) don 0;
+
+    pci_bus_master_ac(bus, slot, func);
+
+    uint32_t bar0 = pci_bar0_oku(bus, slot, func);
+    uint32_t bar1 = pci_oku32(bus, slot, func, 0x14);
+    (bosluk)bar1;
+    eger (bar0 & 0x1) basla
+        use_mmio = 0;
+        io_base = (uint16_t)(bar0 & ~0x3u);
+    bitir yoksa basla
+        use_mmio = 1;
+        mmio_base = bar0 & ~0xFu;
+
+        eger ((bar0 & 0x6) == 0x4) basla
+
+        bitir
+
+    bitir
+
+    wreg8(REG_9346CR, 0xC0);
+    wreg8(REG_CONFIG1, 0x00);
+
+    wreg8(REG_CR, 0x10);
+    icin (tamsayi i=0;i<100000;i++) basla
+        eger ((reg8(REG_CR) & 0x10) == 0) kir;
+    bitir
+
+    uint32_t rx_ring_phys = (uint32_t)pmm_sayfa_ayir();
+    uint32_t tx_ring_phys = (uint32_t)pmm_sayfa_ayir();
+    rx_descs = (rtl_desc_t*)(uint64_t)rx_ring_phys;
+    tx_descs = (rtl_desc_t*)(uint64_t)tx_ring_phys;
+    rx_descs_phys = rx_ring_phys;
+    tx_descs_phys = tx_ring_phys;
+
+    icin (tamsayi i=0;i<RX_DESC_COUNT;i++) basla
+        uint32_t p = (uint32_t)pmm_sayfa_ayir();
+        rx_bufs[i] = (uint8_t*)(uint64_t)p;
+        rx_bufs_phys[i] = p;
+        icin (tamsayi j=0;j<RX_BUF_SIZE;j++) rx_bufs[i][j]=0;
+        rx_descs[i].opts1 = DESC_OWN | (RX_BUF_SIZE & 0x3FFF);
+        eger (i == RX_DESC_COUNT - 1) rx_descs[i].opts1 |= DESC_EOR;
+        rx_descs[i].opts2 = 0;
+        rx_descs[i].addr_lo = rx_bufs_phys[i];
+        rx_descs[i].addr_hi = 0;
+    bitir
+
+    icin (tamsayi i=0;i<TX_DESC_COUNT;i++) basla
+        uint32_t p = (uint32_t)pmm_sayfa_ayir();
+        tx_bufs[i] = (uint8_t*)(uint64_t)p;
+        tx_bufs_phys[i] = p;
+        icin (tamsayi j=0;j<TX_BUF_SIZE;j++) tx_bufs[i][j]=0;
+        tx_descs[i].opts1 = 0;
+        eger (i == TX_DESC_COUNT - 1) tx_descs[i].opts1 = DESC_EOR;
+        tx_descs[i].opts2 = 0;
+        tx_descs[i].addr_lo = tx_bufs_phys[i];
+        tx_descs[i].addr_hi = 0;
+    bitir
+
+    rx_cur = 0;
+    tx_cur = 0;
+
+    wreg32(REG_RDSAR_L, rx_descs_phys);
+    wreg32(REG_RDSAR_H, 0);
+    wreg32(REG_TNPDS_L, tx_descs_phys);
+    wreg32(REG_TNPDS_H, 0);
+
+    wreg16(REG_RMS, 0x1FFF);
+
+    wreg32(REG_RCR, 0x0000E70F);
+
+    wreg32(REG_TCR, 0x03000700);
+
+    wreg16(REG_CPLUS, 0x0000);
+
+    wreg8(REG_9346CR, 0x00);
+
+    wreg8(REG_CR, 0x0C);
+
+    icin (tamsayi i=0;i<6;i++) mac_addr[i] = reg8(REG_IDR0 + i);
+
+    hazir = 1;
+    don 1;
+bitir
+
+int rtl8169_gonder(sabit uint8_t* veri, uint16_t uzunluk) basla
+    eger (!hazir) don -1;
+    eger (uzunluk == 0 || uzunluk > 1792) don -1;
+
+    uint16_t slot = tx_cur;
+
+    icin (tamsayi i=0;i<100000;i++) basla
+        eger ((tx_descs[slot].opts1 & DESC_OWN) == 0) kir;
+    bitir
+
+    icin (uint16_t i=0;i<uzunluk;i++) tx_bufs[slot][i] = veri[i];
+    uint16_t len = uzunluk;
+    eger (len < 60) len = 60;
+
+    uint32_t opts1 = DESC_OWN | DESC_FS | DESC_LS | (len & 0x3FFF);
+    eger (slot == TX_DESC_COUNT - 1) opts1 |= DESC_EOR;
+    tx_descs[slot].opts2 = 0;
+    tx_descs[slot].addr_lo = tx_bufs_phys[slot];
+    tx_descs[slot].addr_hi = 0;
+    tx_descs[slot].opts1 = opts1;
+
+    wreg8(REG_TPPOLL, 0x40);
+
+    tx_cur = (uint16_t)((tx_cur + 1) % TX_DESC_COUNT);
+    don (int)len;
+bitir
+
+int rtl8169_al(uint8_t* tampon, uint16_t tampon_boyutu) basla
+    eger (!hazir) don 0;
+
+    uint16_t slot = rx_cur;
+    uint32_t opts1 = rx_descs[slot].opts1;
+    eger (opts1 & DESC_OWN) don 0;
+
+    uint32_t len = opts1 & 0x3FFF;
+    eger (len > 4) len -= 4;
+    eger (len > tampon_boyutu) len = tampon_boyutu;
+
+    icin (uint32_t i=0;i<len;i++) tampon[i] = rx_bufs[slot][i];
+
+    uint32_t new_opts = DESC_OWN | (RX_BUF_SIZE & 0x3FFF);
+    eger (slot == RX_DESC_COUNT - 1) new_opts |= DESC_EOR;
+    rx_descs[slot].opts2 = 0;
+    rx_descs[slot].addr_lo = rx_bufs_phys[slot];
+    rx_descs[slot].addr_hi = 0;
+    rx_descs[slot].opts1 = new_opts;
+
+    rx_cur = (uint16_t)((rx_cur + 1) % RX_DESC_COUNT);
+    don (int)len;
+bitir
