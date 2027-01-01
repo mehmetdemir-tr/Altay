@@ -35,6 +35,8 @@ int64_t sys_oku(int64_t fd, void* tampon, uint64_t uzunluk);
 int64_t sys_yaz(int64_t fd, const void* tampon, uint64_t uzunluk);
 int64_t sys_kapat(int64_t fd);
 int64_t sys_dizin_oku(const char* yol, uint32_t indeks, char* isim_tampon);
+int64_t sys_execve(const char* yol, const char* const* argv);
+void sys_cikis(int64_t kod);
 
 
 extern uint64_t syscall_geri_rsp;

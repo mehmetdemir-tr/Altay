@@ -11,4 +11,6 @@ struct utsname {
     char machine[65];
 };
 
+int uname(struct utsname *buf);
+
 #endif
