@@ -1,11 +1,14 @@
-#ifndef _SYS_UTSNAME_H
-#define _SYS_UTSNAME_H
+#ifndef UTSNAME_H
+#define UTSNAME_H
 
-#include "syscall.h"
+#include <stdint.h>
 
-static inline int uname(struct utsname *buf)
-{
-    return (int)sys_uname(buf);
-}
+struct utsname {
+    char sysname[65];
+    char nodename[65];
+    char release[65];
+    char version[65];
+    char machine[65];
+};
 
 #endif

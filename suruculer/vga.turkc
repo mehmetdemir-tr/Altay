@@ -1,5 +1,6 @@
 dahilet <stdint.h>
 dahilet <stddef.h>
+dahilet "grafik.h"
 
 tanimla VGA_GENISLIK 80
 tanimla VGA_YUKSEKLIK 25
@@ -49,11 +50,15 @@ bosluk ekrani_temizle(bosluk) basla
 
     imlec_satir = 0;
     imlec_sutun = 0;
+    eger (grafik_aktif_mi()) basla
+        grafik_yaz_metin("\033[2J\033[H", 0);
+    bitir
 bitir
 
 bosluk karakter_yaz(karakter c, uint8_t renk);
 
 bosluk yazdirk(sabit karakter* metin, uint8_t renk) basla
+    eger (metin == BOS) don;
     icin (boyut i = 0; metin[i] != '\0'; i++) basla
         eger (metin[i] == '\t') basla
             karakter_yaz(' ', renk);
@@ -63,6 +68,9 @@ bosluk yazdirk(sabit karakter* metin, uint8_t renk) basla
             devamet;
         bitir
         karakter_yaz(metin[i], renk);
+    bitir
+    eger (grafik_aktif_mi()) basla
+        grafik_yaz_metin(metin, renk);
     bitir
 bitir
 

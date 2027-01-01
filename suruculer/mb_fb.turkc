@@ -1,0 +1,68 @@
+dahilet <stdint.h>
+dahilet <stddef.h>
+dahilet "vga.h"
+
+statik satirici bosluk dbg(char c) basla
+    __asm__ degisken("outb %0, $0xE9" : : "a"(c));
+bitir
+statik bosluk dbg_s(sabit karakter* s) basla
+    sirada (*s) basla dbg(*s); s++; bitir
+    dbg('\n');
+bitir
+statik bosluk dbg_n(uint32_t v) basla
+    sabit karakter* h = "0123456789ABCDEF";
+    dbg('0'); dbg('x');
+    icin (tamsayi i = 7; i >= 0; i--) dbg(h[(v >> (i * 4)) & 0xFu]);
+    dbg('\n');
+bitir
+
+int mb_fb_baslat(uint64_t mb_addr, uint32_t** tampon, uint32_t* gen, uint32_t* yuk, uint32_t* pitch, uint32_t* bpp_out) basla
+    eger (mb_addr == 0) basla
+        dbg_s("MB: addr=0");
+        yazdirk("[GFX] mb_addr=0\n", vga_renk_olustur(RENK_KAHVERENGI, RENK_SIYAH));
+        don 0;
+    bitir
+
+    uint32_t flags = *(uint32_t*)(uintptr_t)mb_addr;
+    eger ((flags & (1u << 12)) == 0) basla
+        dbg_s("MB: no fb flag");
+        dbg_n(flags);
+        yazdirk("[GFX] mb fb flag yok flags=", vga_renk_olustur(RENK_KAHVERENGI, RENK_SIYAH));
+        syazdirk((uint64_t)flags, vga_renk_olustur(RENK_KAHVERENGI, RENK_SIYAH));
+        yazdirk("\n", vga_renk_olustur(RENK_KAHVERENGI, RENK_SIYAH));
+        don 0;
+    bitir
+
+    uint64_t fb_addr = *(uint64_t*)((uintptr_t)mb_addr + 88);
+    uint32_t fb_pitch = *(uint32_t*)((uintptr_t)mb_addr + 96);
+    uint32_t fb_width = *(uint32_t*)((uintptr_t)mb_addr + 100);
+    uint32_t fb_height = *(uint32_t*)((uintptr_t)mb_addr + 104);
+    uint8_t fb_bpp = *(uint8_t*)((uintptr_t)mb_addr + 108);
+    uint8_t fb_type = *(uint8_t*)((uintptr_t)mb_addr + 109);
+
+    dbg_s("MB: fb");
+    dbg_n(fb_width); dbg_n(fb_height); dbg_n((uint32_t)fb_bpp); dbg_n((uint32_t)fb_type);
+    dbg_n((uint32_t)(fb_addr & 0xFFFFFFFFu));
+    yazdirk("[GFX] mb fb ", vga_renk_olustur(RENK_KAHVERENGI, RENK_SIYAH));
+    syazdirk((uint64_t)fb_width, vga_renk_olustur(RENK_KAHVERENGI, RENK_SIYAH));
+    yazdirk("x", vga_renk_olustur(RENK_KAHVERENGI, RENK_SIYAH));
+    syazdirk((uint64_t)fb_height, vga_renk_olustur(RENK_KAHVERENGI, RENK_SIYAH));
+    yazdirk(" bpp=", vga_renk_olustur(RENK_KAHVERENGI, RENK_SIYAH));
+    syazdirk((uint64_t)fb_bpp, vga_renk_olustur(RENK_KAHVERENGI, RENK_SIYAH));
+    yazdirk(" type=", vga_renk_olustur(RENK_KAHVERENGI, RENK_SIYAH));
+    syazdirk((uint64_t)fb_type, vga_renk_olustur(RENK_KAHVERENGI, RENK_SIYAH));
+    yazdirk("\n", vga_renk_olustur(RENK_KAHVERENGI, RENK_SIYAH));
+
+    eger (fb_type != 1) don 0;
+    eger (fb_bpp != 32 && fb_bpp != 24) don 0;
+    eger (fb_addr == 0 || fb_width == 0 || fb_height == 0 || fb_pitch == 0) don 0;
+
+
+
+    *tampon = (uint32_t*)(uintptr_t)fb_addr;
+    *gen = fb_width;
+    *yuk = fb_height;
+    *pitch = fb_pitch;
+    *bpp_out = (uint32_t)fb_bpp;
+    don 1;
+bitir

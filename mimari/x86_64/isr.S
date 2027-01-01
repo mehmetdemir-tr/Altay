@@ -323,3 +323,39 @@ irq1_giris:
     YIGINDAN_AL YAZMAC_C
     YIGINDAN_AL YAZMAC_A
     iretq
+
+GENEL irq7_giris
+TIP irq7_giris, @function
+irq7_giris:
+    YIGINA_AT YAZMAC_A
+    mov al, 0x0B
+    out 0x20, al
+    in al, 0x20
+    test al, 0x80
+    je .Lspurious7
+    mov al, 0x20
+    out 0x20, al
+.Lspurious7:
+    YIGINDAN_AL YAZMAC_A
+    iretq
+
+// Spurious IRQ15 (PIC slave)
+GENEL irq15_giris
+TIP irq15_giris, @function
+irq15_giris:
+    YIGINA_AT YAZMAC_A
+    mov al, 0x0B
+    out 0xA0, al
+    in al, 0xA0
+    test al, 0x80
+    je .Lspurious15
+    mov al, 0x20
+    out 0xA0, al
+    out 0x20, al
+    YIGINDAN_AL YAZMAC_A
+    iretq
+.Lspurious15:
+    mov al, 0x20
+    out 0x20, al
+    YIGINDAN_AL YAZMAC_A
+    iretq

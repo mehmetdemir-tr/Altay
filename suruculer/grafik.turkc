@@ -1,0 +1,857 @@
+dahilet <stdint.h>
+dahilet <stddef.h>
+dahilet "ramfb.h"
+dahilet "grafik.h"
+
+
+tanimla OLCEK 1
+tanimla GLYPH_W (8 * OLCEK)
+tanimla GLYPH_H (8 * OLCEK)
+tanimla CELL_W (9 * OLCEK)
+tanimla CELL_H (10 * OLCEK)
+tanimla KENAR_X 8
+tanimla KENAR_Y 32
+tanimla UST_BAR_H 24
+tanimla MAX_COLS 128
+tanimla MAX_ROWS 96
+
+tanimla DEFAULT_FG 0xFFF5F5F5u
+tanimla DEFAULT_BG 0xFF0B131Eu
+tanimla TOP_BAR_BG 0xFF132238u
+tanimla TOP_BAR_LINE 0xFF00E676u
+
+tanimla ATTR_BOLD 1
+tanimla ATTR_DIM 2
+tanimla ATTR_UNDERLINE 4
+tanimla ATTR_REVERSE 8
+
+turtanimi yapi basla
+    uint32_t ch;
+    uint32_t fg;
+    uint32_t bg;
+    uint8_t attr;
+bitir Cell;
+
+statik uint8_t* fb_ptr = BOS;
+statik uint32_t fb_w = RAMFB_GENISLIK;
+statik uint32_t fb_h = RAMFB_YUKSEKLIK;
+statik uint32_t fb_pitch = RAMFB_STRIDE;
+statik uint32_t fb_bpp = 32;
+statik tamsayi grafik_hazir = 0;
+
+statik bosluk fb_sayfa_esle(uint64_t fiziksel) basla
+    uint64_t cr3v = 0;
+    __asm__ degisken("mov %%cr3, %0" : "=r"(cr3v));
+    uint64_t* pml4 = (uint64_t*)(uintptr_t)(cr3v & ~0xFFFULL);
+    uint64_t pml4e = pml4[0];
+    eger ((pml4e & 1) == 0) don;
+    uint64_t* pdpt = (uint64_t*)(uintptr_t)(pml4e & ~0xFFFULL);
+    uint32_t pdpt_i = (uint32_t)((fiziksel >> 30) & 0x1FFu);
+    uint64_t pdpte = pdpt[pdpt_i];
+    eger ((pdpte & 1) == 0) don;
+    uint64_t* pd = (uint64_t*)(uintptr_t)(pdpte & ~0xFFFULL);
+    uint32_t pd_i = (uint32_t)((fiziksel >> 21) & 0x1FFu);
+    pd[pd_i] = (fiziksel & 0xFFFFFFFFFFE00000ULL) | 0x83ULL;
+    __asm__ degisken("invlpg (%0)" :: "r"((void*)(uintptr_t)(fiziksel & 0xFFFFFFFFFFE00000ULL)) : "memory");
+bitir
+
+statik satirici bosluk piksel(uint32_t x, uint32_t y, uint32_t renk) basla
+    eger (x >= fb_w || y >= fb_h) don;
+    uint8_t* p = fb_ptr + (boyut)y * fb_pitch + (boyut)x * (fb_bpp / 8u);
+    p[0] = (uint8_t)(renk & 0xFFu);
+    p[1] = (uint8_t)((renk >> 8) & 0xFFu);
+    p[2] = (uint8_t)((renk >> 16) & 0xFFu);
+    eger (fb_bpp == 32) p[3] = (uint8_t)((renk >> 24) & 0xFFu);
+bitir
+
+statik satirici bosluk piksel_satir_doldur(uint32_t y, uint32_t x0, uint32_t adet, uint32_t renk) basla
+    icin (uint32_t i = 0; i < adet; i++) piksel(x0 + i, y, renk);
+bitir
+
+statik tamsayi g_cols = 38;
+statik tamsayi g_rows = 58;
+
+statik Cell screen_buf[MAX_ROWS * MAX_COLS];
+
+statik tamsayi cur_row = 0;
+statik tamsayi cur_col = 0;
+statik tamsayi saved_row = 0;
+statik tamsayi saved_col = 0;
+statik tamsayi scroll_top = 0;
+statik tamsayi scroll_bottom = 0;
+statik tamsayi wrap_pending = 0;
+statik tamsayi cursor_visible = 1;
+
+statik uint32_t cur_fg = DEFAULT_FG;
+statik uint32_t cur_bg = DEFAULT_BG;
+statik uint8_t cur_attr = 0;
+
+/* 0 ground, 1 ESC, 2 CSI, 3 OSC, 4 OSC_ESC, 5 DCS, 6 DCS_ESC, 7 charset */
+statik tamsayi parse_state = 0;
+statik tamsayi csi_private = 0;
+statik tamsayi csi_inter = 0;
+statik tamsayi csi_params[16];
+statik tamsayi csi_nparams = 0;
+statik tamsayi csi_cur = 0;
+statik tamsayi csi_have = 0;
+
+statik karakter osc_buf[256];
+statik tamsayi osc_len = 0;
+
+statik uint32_t u8_cp = 0;
+statik tamsayi u8_need = 0;
+
+statik sabit uint32_t palette[16] = {
+    0xFF1A1A1Au, 0xFFFF5252u, 0xFF00E676u, 0xFFFFD54Fu,
+    0xFF42A5F5u, 0xFFAB47BCu, 0xFF26C6DAu, 0xFFECEFF1u,
+    0xFF78909Cu, 0xFFFF8A80u, 0xFF69F0AEu, 0xFFFFE082u,
+    0xFF90CAF9u, 0xFFCE93D8u, 0xFF80DEEAu, 0xFFFFFFFFu
+};
+
+statik sabit tamsayi vga_ansi[16] = {
+    0, 4, 2, 6, 1, 5, 3, 7, 8, 12, 10, 14, 9, 13, 11, 15
+};
+
+statik sabit uint8_t font8x8[96][8] = {
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
+    {0x18,0x3C,0x3C,0x18,0x18,0x00,0x18,0x00},
+    {0x36,0x36,0x00,0x00,0x00,0x00,0x00,0x00},
+    {0x36,0x36,0x7F,0x36,0x7F,0x36,0x36,0x00},
+    {0x0C,0x3E,0x03,0x1E,0x30,0x1F,0x0C,0x00},
+    {0x00,0x63,0x33,0x18,0x0C,0x66,0x63,0x00},
+    {0x1C,0x36,0x1C,0x6E,0x3B,0x33,0x6E,0x00},
+    {0x06,0x06,0x03,0x00,0x00,0x00,0x00,0x00},
+    {0x18,0x0C,0x06,0x06,0x06,0x0C,0x18,0x00},
+    {0x06,0x0C,0x18,0x18,0x18,0x0C,0x06,0x00},
+    {0x00,0x66,0x3C,0xFF,0x3C,0x66,0x00,0x00},
+    {0x00,0x0C,0x0C,0x3F,0x0C,0x0C,0x00,0x00},
+    {0x00,0x00,0x00,0x00,0x00,0x0C,0x0C,0x06},
+    {0x00,0x00,0x00,0x3F,0x00,0x00,0x00,0x00},
+    {0x00,0x00,0x00,0x00,0x00,0x0C,0x0C,0x00},
+    {0x60,0x30,0x18,0x0C,0x06,0x03,0x01,0x00},
+    {0x3E,0x63,0x73,0x7B,0x6F,0x67,0x3E,0x00},
+    {0x0C,0x0E,0x0C,0x0C,0x0C,0x0C,0x3F,0x00},
+    {0x1E,0x33,0x30,0x1C,0x06,0x33,0x3F,0x00},
+    {0x1E,0x33,0x30,0x1C,0x30,0x33,0x1E,0x00},
+    {0x38,0x3C,0x36,0x33,0x7F,0x30,0x78,0x00},
+    {0x3F,0x03,0x1F,0x30,0x30,0x33,0x1E,0x00},
+    {0x1C,0x06,0x03,0x1F,0x33,0x33,0x1E,0x00},
+    {0x3F,0x33,0x30,0x18,0x0C,0x0C,0x0C,0x00},
+    {0x1E,0x33,0x33,0x1E,0x33,0x33,0x1E,0x00},
+    {0x1E,0x33,0x33,0x3E,0x30,0x18,0x0E,0x00},
+    {0x00,0x0C,0x0C,0x00,0x00,0x0C,0x0C,0x00},
+    {0x00,0x0C,0x0C,0x00,0x00,0x0C,0x0C,0x06},
+    {0x18,0x0C,0x06,0x03,0x06,0x0C,0x18,0x00},
+    {0x00,0x00,0x3F,0x00,0x00,0x3F,0x00,0x00},
+    {0x06,0x0C,0x18,0x30,0x18,0x0C,0x06,0x00},
+    {0x1E,0x33,0x30,0x18,0x0C,0x00,0x0C,0x00},
+    {0x3E,0x63,0x7B,0x7B,0x7B,0x03,0x1E,0x00},
+    {0x0C,0x1E,0x33,0x33,0x3F,0x33,0x33,0x00},
+    {0x3F,0x66,0x66,0x3E,0x66,0x66,0x3F,0x00},
+    {0x3C,0x66,0x03,0x03,0x03,0x66,0x3C,0x00},
+    {0x1F,0x36,0x66,0x66,0x66,0x36,0x1F,0x00},
+    {0x7F,0x46,0x16,0x1E,0x16,0x46,0x7F,0x00},
+    {0x7F,0x46,0x16,0x1E,0x16,0x06,0x0F,0x00},
+    {0x3C,0x66,0x03,0x03,0x73,0x66,0x7C,0x00},
+    {0x33,0x33,0x33,0x3F,0x33,0x33,0x33,0x00},
+    {0x1E,0x0C,0x0C,0x0C,0x0C,0x0C,0x1E,0x00},
+    {0x78,0x30,0x30,0x30,0x33,0x33,0x1E,0x00},
+    {0x67,0x66,0x36,0x1E,0x36,0x66,0x67,0x00},
+    {0x0F,0x06,0x06,0x06,0x46,0x66,0x7F,0x00},
+    {0x63,0x77,0x7F,0x7F,0x6B,0x63,0x63,0x00},
+    {0x63,0x67,0x6F,0x7B,0x73,0x63,0x63,0x00},
+    {0x1C,0x36,0x63,0x63,0x63,0x36,0x1C,0x00},
+    {0x3F,0x66,0x66,0x3E,0x06,0x06,0x0F,0x00},
+    {0x1E,0x33,0x33,0x33,0x3B,0x1E,0x38,0x00},
+    {0x3F,0x66,0x66,0x3E,0x36,0x66,0x67,0x00},
+    {0x1E,0x33,0x07,0x0E,0x38,0x33,0x1E,0x00},
+    {0x3F,0x2D,0x0C,0x0C,0x0C,0x0C,0x1E,0x00},
+    {0x33,0x33,0x33,0x33,0x33,0x33,0x3F,0x00},
+    {0x33,0x33,0x33,0x33,0x33,0x1E,0x0C,0x00},
+    {0x63,0x63,0x63,0x6B,0x7F,0x77,0x63,0x00},
+    {0x63,0x63,0x36,0x1C,0x1C,0x36,0x63,0x00},
+    {0x33,0x33,0x33,0x1E,0x0C,0x0C,0x1E,0x00},
+    {0x7F,0x63,0x31,0x18,0x4C,0x66,0x7F,0x00},
+    {0x1E,0x06,0x06,0x06,0x06,0x06,0x1E,0x00},
+    {0x03,0x06,0x0C,0x18,0x30,0x60,0x40,0x00},
+    {0x1E,0x18,0x18,0x18,0x18,0x18,0x1E,0x00},
+    {0x08,0x1C,0x36,0x63,0x00,0x00,0x00,0x00},
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xFF},
+    {0x0C,0x0C,0x18,0x00,0x00,0x00,0x00,0x00},
+    {0x00,0x00,0x1E,0x30,0x3E,0x33,0x6E,0x00},
+    {0x07,0x06,0x06,0x3E,0x66,0x66,0x3B,0x00},
+    {0x00,0x00,0x1E,0x33,0x03,0x33,0x1E,0x00},
+    {0x38,0x30,0x30,0x3e,0x33,0x33,0x6E,0x00},
+    {0x00,0x00,0x1E,0x33,0x3f,0x03,0x1E,0x00},
+    {0x1C,0x36,0x06,0x0f,0x06,0x06,0x0F,0x00},
+    {0x00,0x00,0x6E,0x33,0x33,0x3E,0x30,0x1F},
+    {0x07,0x06,0x36,0x6E,0x66,0x66,0x67,0x00},
+    {0x0C,0x00,0x0E,0x0C,0x0C,0x0C,0x1E,0x00},
+    {0x30,0x00,0x30,0x30,0x30,0x33,0x33,0x1E},
+    {0x07,0x06,0x66,0x36,0x1E,0x36,0x67,0x00},
+    {0x0E,0x0C,0x0C,0x0C,0x0C,0x0C,0x1E,0x00},
+    {0x00,0x00,0x33,0x7F,0x7F,0x6B,0x63,0x00},
+    {0x00,0x00,0x1F,0x33,0x33,0x33,0x33,0x00},
+    {0x00,0x00,0x1E,0x33,0x33,0x33,0x1E,0x00},
+    {0x00,0x00,0x3B,0x66,0x66,0x3E,0x06,0x0F},
+    {0x00,0x00,0x6E,0x33,0x33,0x3E,0x30,0x78},
+    {0x00,0x00,0x3B,0x6E,0x66,0x06,0x0F,0x00},
+    {0x00,0x00,0x3E,0x03,0x1E,0x30,0x1F,0x00},
+    {0x08,0x0C,0x3E,0x0C,0x0C,0x2C,0x18,0x00},
+    {0x00,0x00,0x33,0x33,0x33,0x33,0x6E,0x00},
+    {0x00,0x00,0x33,0x33,0x33,0x1E,0x0C,0x00},
+    {0x00,0x00,0x63,0x6B,0x7F,0x7F,0x36,0x00},
+    {0x00,0x00,0x63,0x36,0x1C,0x36,0x63,0x00},
+    {0x00,0x00,0x33,0x33,0x33,0x3E,0x30,0x1F},
+    {0x00,0x00,0x3F,0x19,0x0C,0x26,0x3F,0x00},
+    {0x38,0x0C,0x0C,0x07,0x0C,0x0C,0x38,0x00},
+    {0x18,0x18,0x18,0x00,0x18,0x18,0x18,0x00},
+    {0x07,0x0C,0x0C,0x38,0x0C,0x0C,0x07,0x00},
+    {0x6E,0x3B,0x00,0x00,0x00,0x00,0x00,0x00},
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}
+};
+
+statik sabit tamsayi color_lv[6] = {0, 95, 135, 175, 215, 255};
+
+statik uint32_t fb_color(uint32_t argb) basla
+    don 0xFF000000u | (argb & 0x00FFFFFFu);
+bitir
+
+statik bosluk ekran_yenile(bosluk) basla
+bitir
+
+statik bosluk ust_bar_ciz(bosluk) basla
+    eger (!fb_ptr) don;
+    uint32_t bg = fb_color(TOP_BAR_BG);
+    uint32_t ln = fb_color(TOP_BAR_LINE);
+    icin (uint32_t y = 0; y < UST_BAR_H && y < fb_h; y++) basla
+        piksel_satir_doldur(y, 0, fb_w, bg);
+    bitir
+    eger (UST_BAR_H < fb_h) basla
+        piksel_satir_doldur(UST_BAR_H, 0, fb_w, ln);
+    bitir
+bitir
+
+statik uint32_t ust_yazi_renk(bosluk) basla
+    don fb_color(palette[10]);
+bitir
+
+statik bosluk ust_baslik_yaz(sabit karakter* metin) basla
+    eger (!fb_ptr) don;
+    uint32_t renk = fb_color(TOP_BAR_LINE);
+    tamsayi x0 = KENAR_X;
+    tamsayi y0 = 14;
+    boyut i = 0;
+    sirada (metin[i] != '\0') basla
+        uint8_t c = (uint8_t)metin[i];
+        eger (c >= 32 && c <= 127) basla
+            sabit uint8_t* g = font8x8[c - 32];
+            icin (tamsayi gr = 0; gr < 8; gr++) basla
+                uint8_t bitler = g[gr];
+                icin (tamsayi gc = 0; gc < 8; gc++) basla
+                    eger ((bitler & (1u << gc)) != 0) basla
+                        icin (tamsayi sy = 0; sy < OLCEK; sy++) basla
+                            icin (tamsayi sx = 0; sx < OLCEK; sx++) basla
+                                piksel((uint32_t)(x0 + (tamsayi)i * 12 + gc * OLCEK + sx),
+                                       (uint32_t)(y0 + gr * OLCEK + sy), renk);
+                            bitir
+                        bitir
+                    bitir
+                bitir
+            bitir
+        bitir
+        i++;
+    bitir
+    (bosluk)ust_yazi_renk();
+bitir
+
+statik Cell* cell_at(tamsayi r, tamsayi c) basla
+    don &screen_buf[r * MAX_COLS + c];
+bitir
+
+statik bosluk cell_blank(tamsayi r, tamsayi c) basla
+    Cell* p = cell_at(r, c);
+    p->ch = ' ';
+    p->fg = cur_fg;
+    p->bg = cur_bg;
+    p->attr = 0;
+bitir
+
+statik bosluk clear_region_rows(tamsayi top, tamsayi bottom) basla
+    icin (tamsayi r = top; r <= bottom && r < g_rows; r++) basla
+        eger (r < 0) devamet;
+        icin (tamsayi c = 0; c < g_cols; c++) cell_blank(r, c);
+    bitir
+bitir
+
+statik bosluk scroll_up(tamsayi top, tamsayi bottom, tamsayi n) basla
+    eger (top < 0) top = 0;
+    eger (bottom >= g_rows) bottom = g_rows - 1;
+    eger (n <= 0 || top > bottom) don;
+    tamsayi h = bottom - top + 1;
+    eger (n > h) n = h;
+    icin (tamsayi r = top; r <= bottom - n; r++) basla
+        icin (tamsayi c = 0; c < g_cols; c++) basla
+            *cell_at(r, c) = *cell_at(r + n, c);
+        bitir
+    bitir
+    icin (tamsayi r = bottom - n + 1; r <= bottom; r++) basla
+        icin (tamsayi c = 0; c < g_cols; c++) cell_blank(r, c);
+    bitir
+bitir
+
+statik bosluk scroll_down(tamsayi top, tamsayi bottom, tamsayi n) basla
+    eger (top < 0) top = 0;
+    eger (bottom >= g_rows) bottom = g_rows - 1;
+    eger (n <= 0 || top > bottom) don;
+    tamsayi h = bottom - top + 1;
+    eger (n > h) n = h;
+    icin (tamsayi r = bottom; r >= top + n; r--) basla
+        icin (tamsayi c = 0; c < g_cols; c++) basla
+            *cell_at(r, c) = *cell_at(r - n, c);
+        bitir
+    bitir
+    icin (tamsayi r = top; r < top + n; r++) basla
+        icin (tamsayi c = 0; c < g_cols; c++) cell_blank(r, c);
+    bitir
+bitir
+
+statik bosluk ekran_temizle(bosluk) basla
+    icin (tamsayi r = 0; r < g_rows; r++) basla
+        icin (tamsayi c = 0; c < g_cols; c++) cell_blank(r, c);
+    bitir
+    cur_row = 0;
+    cur_col = 0;
+    wrap_pending = 0;
+    scroll_top = 0;
+    scroll_bottom = g_rows - 1;
+bitir
+
+statik uint32_t map_unicode(uint32_t cp) basla
+    eger (cp >= 0x300 && cp <= 0x36F) don 0;
+    eger (cp < 128) don cp;
+    degis (cp) basla
+    kalip 0x00E7: don 'c'; kalip 0x00C7: don 'C';
+    kalip 0x011F: don 'g'; kalip 0x011E: don 'G';
+    kalip 0x0131: don 'i'; kalip 0x0130: don 'I';
+    kalip 0x00F6: don 'o'; kalip 0x00D6: don 'O';
+    kalip 0x015F: don 's'; kalip 0x015E: don 'S';
+    kalip 0x00FC: don 'u'; kalip 0x00DC: don 'U';
+    kalip 0x00E2: don 'a'; kalip 0x00C2: don 'A';
+    kalip 0x00EE: don 'i'; kalip 0x00CE: don 'I';
+    kalip 0x00FB: don 'u'; kalip 0x00DB: don 'U';
+    kalip 0x2018: kalip 0x2019: don '\'';
+    kalip 0x201C: kalip 0x201D: don '"';
+    kalip 0x2013: kalip 0x2014: kalip 0x2212: don '-';
+    kalip 0x2026: don '.';
+    kalip 0x2022: kalip 0x00B7: don '*';
+    kalip 0x00A0: don ' ';
+    kalip 0x2500: kalip 0x2501: kalip 0x2504: kalip 0x2505: don '-';
+    kalip 0x2502: kalip 0x2503: don '|';
+    kalip 0x250C: kalip 0x250F: kalip 0x2510: kalip 0x2513:
+    kalip 0x2514: kalip 0x2517: kalip 0x2518: kalip 0x251B:
+    kalip 0x251C: kalip 0x2523: kalip 0x2524: kalip 0x252B:
+    kalip 0x252C: kalip 0x2533: kalip 0x2534: kalip 0x253B:
+    kalip 0x253C: kalip 0x254B: don '+';
+    varsayilan: don '?';
+    bitir
+bitir
+
+statik bosluk newline_down(bosluk) basla
+    wrap_pending = 0;
+    eger (cur_row == scroll_bottom) basla
+        scroll_up(scroll_top, scroll_bottom, 1);
+    bitir yoksa eger (cur_row < g_rows - 1) basla
+        cur_row++;
+    bitir
+bitir
+
+statik bosluk put_cell(uint32_t cp) basla
+    eger (cp == 0) don;
+    eger (wrap_pending) basla
+        cur_col = 0;
+        newline_down();
+        wrap_pending = 0;
+    bitir
+    Cell* p = cell_at(cur_row, cur_col);
+    p->ch = cp;
+    p->fg = cur_fg;
+    p->bg = cur_bg;
+    p->attr = cur_attr;
+    eger (cur_col >= g_cols - 1) basla
+        cur_col = g_cols - 1;
+        wrap_pending = 1;
+    bitir yoksa basla
+        cur_col++;
+    bitir
+bitir
+
+statik uint32_t color256(tamsayi idx) basla
+    eger (idx < 0) idx = 0;
+    eger (idx < 16) don palette[idx];
+    eger (idx < 232) basla
+        tamsayi v = idx - 16;
+        tamsayi r = v / 36;
+        tamsayi g = (v / 6) % 6;
+        tamsayi b = v % 6;
+        don 0xFF000000u | ((uint32_t)color_lv[r] << 16) |
+               ((uint32_t)color_lv[g] << 8) | (uint32_t)color_lv[b];
+    bitir
+    eger (idx < 256) basla
+        uint32_t g = (uint32_t)(8 + (idx - 232) * 10);
+        don 0xFF000000u | (g << 16) | (g << 8) | g;
+    bitir
+    don DEFAULT_FG;
+bitir
+
+statik tamsayi csi_p(tamsayi i, tamsayi def) basla
+    eger (i >= csi_nparams) don def;
+    tamsayi v = csi_params[i];
+    don (v <= 0) ? def : v;
+bitir
+
+statik bosluk handle_sgr(bosluk) basla
+    eger (csi_nparams == 0) basla
+        cur_fg = DEFAULT_FG;
+        cur_bg = DEFAULT_BG;
+        cur_attr = 0;
+        don;
+    bitir
+    icin (tamsayi i = 0; i < csi_nparams; i++) basla
+        tamsayi v = csi_params[i];
+        eger (v == 0) basla
+            cur_fg = DEFAULT_FG; cur_bg = DEFAULT_BG; cur_attr = 0;
+        bitir
+        yoksa eger (v == 1) cur_attr |= ATTR_BOLD;
+        yoksa eger (v == 2) cur_attr |= ATTR_DIM;
+        yoksa eger (v == 4) cur_attr |= ATTR_UNDERLINE;
+        yoksa eger (v == 7) cur_attr |= ATTR_REVERSE;
+        yoksa eger (v == 22) cur_attr &= (uint8_t)~(ATTR_BOLD | ATTR_DIM);
+        yoksa eger (v == 24) cur_attr &= (uint8_t)~ATTR_UNDERLINE;
+        yoksa eger (v == 27) cur_attr &= (uint8_t)~ATTR_REVERSE;
+        yoksa eger (v >= 30 && v <= 37) cur_fg = palette[v - 30];
+        yoksa eger (v == 39) cur_fg = DEFAULT_FG;
+        yoksa eger (v >= 40 && v <= 47) cur_bg = palette[v - 40];
+        yoksa eger (v == 49) cur_bg = DEFAULT_BG;
+        yoksa eger (v >= 90 && v <= 97) cur_fg = palette[8 + (v - 90)];
+        yoksa eger (v >= 100 && v <= 107) cur_bg = palette[8 + (v - 100)];
+        yoksa eger (v == 38 || v == 48) basla
+            uint32_t col = (v == 38) ? cur_fg : cur_bg;
+            eger (i + 1 < csi_nparams && csi_params[i + 1] == 5 && i + 2 < csi_nparams) basla
+                col = color256(csi_params[i + 2]);
+                i += 2;
+            bitir yoksa eger (i + 1 < csi_nparams && csi_params[i + 1] == 2 && i + 4 < csi_nparams) basla
+                col = 0xFF000000u |
+                      ((uint32_t)(csi_params[i + 2] & 0xFF) << 16) |
+                      ((uint32_t)(csi_params[i + 3] & 0xFF) << 8) |
+                      (uint32_t)(csi_params[i + 4] & 0xFF);
+                i += 4;
+            bitir
+            eger (v == 38) cur_fg = col; yoksa cur_bg = col;
+        bitir
+    bitir
+bitir
+
+statik bosluk csi_execute(tamsayi final) basla
+    tamsayi n, row, col;
+    degis (final) basla
+    kalip 'A': n = csi_p(0, 1); cur_row -= n; eger (cur_row < scroll_top) cur_row = scroll_top; wrap_pending = 0; kir;
+    kalip 'B': n = csi_p(0, 1); cur_row += n; eger (cur_row > scroll_bottom) cur_row = scroll_bottom; wrap_pending = 0; kir;
+    kalip 'C': n = csi_p(0, 1); cur_col += n; eger (cur_col >= g_cols) cur_col = g_cols - 1; wrap_pending = 0; kir;
+    kalip 'D': n = csi_p(0, 1); cur_col -= n; eger (cur_col < 0) cur_col = 0; wrap_pending = 0; kir;
+    kalip 'E': n = csi_p(0, 1); cur_row += n; eger (cur_row > scroll_bottom) cur_row = scroll_bottom; cur_col = 0; wrap_pending = 0; kir;
+    kalip 'F': n = csi_p(0, 1); cur_row -= n; eger (cur_row < scroll_top) cur_row = scroll_top; cur_col = 0; wrap_pending = 0; kir;
+    kalip 'G':
+    kalip '`':
+        col = csi_p(0, 1) - 1; eger (col < 0) col = 0; eger (col >= g_cols) col = g_cols - 1;
+        cur_col = col; wrap_pending = 0; kir;
+    kalip 'd':
+        row = csi_p(0, 1) - 1; eger (row < 0) row = 0; eger (row >= g_rows) row = g_rows - 1;
+        cur_row = row; wrap_pending = 0; kir;
+    kalip 'e': n = csi_p(0, 1); cur_row += n; eger (cur_row >= g_rows) cur_row = g_rows - 1; wrap_pending = 0; kir;
+    kalip 'H':
+    kalip 'f':
+        row = csi_p(0, 1) - 1; col = csi_p(1, 1) - 1;
+        eger (row < 0) row = 0;
+        eger (row >= g_rows) row = g_rows - 1;
+        eger (col < 0) col = 0;
+        eger (col >= g_cols) col = g_cols - 1;
+        cur_row = row; cur_col = col; wrap_pending = 0; kir;
+    kalip 'J': basla
+        tamsayi mode = csi_p(0, 0);
+        eger (mode == 0) basla
+            icin (tamsayi c = cur_col; c < g_cols; c++) cell_blank(cur_row, c);
+            clear_region_rows(cur_row + 1, g_rows - 1);
+        bitir yoksa eger (mode == 1) basla
+            clear_region_rows(0, cur_row - 1);
+            icin (tamsayi c = 0; c <= cur_col && c < g_cols; c++) cell_blank(cur_row, c);
+        bitir yoksa basla
+            clear_region_rows(0, g_rows - 1);
+        bitir
+        kir;
+    bitir
+    kalip 'K': basla
+        tamsayi mode = csi_p(0, 0);
+        eger (mode == 0) basla
+            icin (tamsayi c = cur_col; c < g_cols; c++) cell_blank(cur_row, c);
+        bitir yoksa eger (mode == 1) basla
+            icin (tamsayi c = 0; c <= cur_col && c < g_cols; c++) cell_blank(cur_row, c);
+        bitir yoksa basla
+            icin (tamsayi c = 0; c < g_cols; c++) cell_blank(cur_row, c);
+        bitir
+        kir;
+    bitir
+    kalip 'L': n = csi_p(0, 1); eger (cur_row >= scroll_top && cur_row <= scroll_bottom) scroll_down(cur_row, scroll_bottom, n); wrap_pending = 0; kir;
+    kalip 'M': n = csi_p(0, 1); eger (cur_row >= scroll_top && cur_row <= scroll_bottom) scroll_up(cur_row, scroll_bottom, n); wrap_pending = 0; kir;
+    kalip 'P':
+        n = csi_p(0, 1); eger (n > g_cols - cur_col) n = g_cols - cur_col;
+        icin (tamsayi c = cur_col; c < g_cols; c++) basla
+            eger (c + n < g_cols) *cell_at(cur_row, c) = *cell_at(cur_row, c + n);
+            yoksa cell_blank(cur_row, c);
+        bitir
+        kir;
+    kalip '@':
+        n = csi_p(0, 1); eger (n > g_cols - cur_col) n = g_cols - cur_col;
+        icin (tamsayi c = g_cols - 1; c >= cur_col; c--) basla
+            eger (c - n >= cur_col) *cell_at(cur_row, c) = *cell_at(cur_row, c - n);
+            yoksa cell_blank(cur_row, c);
+        bitir
+        kir;
+    kalip 'X':
+        n = csi_p(0, 1);
+        icin (tamsayi c = cur_col; c < cur_col + n && c < g_cols; c++) cell_blank(cur_row, c);
+        kir;
+    kalip 'S': n = csi_p(0, 1); scroll_up(scroll_top, scroll_bottom, n); kir;
+    kalip 'T': n = csi_p(0, 1); scroll_down(scroll_top, scroll_bottom, n); kir;
+    kalip 'r': basla
+        tamsayi t = csi_p(0, 1) - 1;
+        tamsayi b = csi_p(1, g_rows) - 1;
+        eger (t < 0) t = 0;
+        eger (b >= g_rows) b = g_rows - 1;
+        eger (t < b) basla scroll_top = t; scroll_bottom = b; bitir
+        cur_row = 0; cur_col = 0; wrap_pending = 0;
+        kir;
+    bitir
+    kalip 's': saved_row = cur_row; saved_col = cur_col; kir;
+    kalip 'u':
+        eger (csi_private == 0) basla
+            cur_row = saved_row; cur_col = saved_col; wrap_pending = 0;
+        bitir
+        kir;
+    kalip 'm': handle_sgr(); kir;
+    kalip 'h':
+    kalip 'l': basla
+        tamsayi set = (final == 'h');
+        eger (csi_private == '?') basla
+            icin (tamsayi i = 0; i < csi_nparams; i++) basla
+                eger (csi_params[i] == 25) cursor_visible = set;
+            bitir
+        bitir
+        kir;
+    bitir
+    varsayilan: kir;
+    bitir
+bitir
+
+statik tamsayi metin_onek_mi(sabit karakter* metin, sabit karakter* onek, tamsayi n) basla
+    icin (tamsayi i = 0; i < n; i++) basla
+        eger (metin[i] != onek[i]) don 0;
+    bitir
+    don 1;
+bitir
+
+statik tamsayi metinde_karakter_var_mi(sabit karakter* metin, karakter c) basla
+    boyut i = 0;
+    sirada (metin[i] != '\0') basla
+        eger (metin[i] == c) don 1;
+        i++;
+    bitir
+    don 0;
+bitir
+
+statik bosluk osc_finish(bosluk) basla
+    osc_buf[osc_len] = '\0';
+    eger ((metin_onek_mi(osc_buf, "11;", 3) && metinde_karakter_var_mi(osc_buf, '?')) ||
+         (metin_onek_mi(osc_buf, "10;", 3) && metinde_karakter_var_mi(osc_buf, '?')) ||
+         (metin_onek_mi(osc_buf, "12;", 3) && metinde_karakter_var_mi(osc_buf, '?'))) basla
+    bitir
+    osc_len = 0;
+bitir
+
+statik bosluk emit_codepoint(uint32_t cp) basla
+    uint32_t m = map_unicode(cp);
+    eger (m == 0) don;
+    eger (m == '\n') basla
+        cur_col = 0;
+        newline_down();
+        don;
+    bitir
+    eger (m == '\r') basla cur_col = 0; wrap_pending = 0; don; bitir
+    eger (m == '\b') basla eger (cur_col > 0) cur_col--; wrap_pending = 0; don; bitir
+    eger (m == '\t') basla
+        tamsayi next = (cur_col + 8) & ~7;
+        eger (next >= g_cols) next = g_cols - 1;
+        cur_col = next; wrap_pending = 0; don;
+    bitir
+    eger (m < 32 || m == 127) don;
+    put_cell(m);
+bitir
+
+statik bosluk csi_baslat(tamsayi durum) basla
+    parse_state = durum;
+    csi_private = 0;
+    csi_inter = 0;
+    csi_nparams = 0;
+    csi_cur = 0;
+    csi_have = 0;
+bitir
+
+statik bosluk feed_byte(uint8_t b) basla
+    eger (parse_state == 0) basla
+        eger (b == 0x1B) basla parse_state = 1; don; bitir
+        eger (b == 0x9B) basla csi_baslat(2); don; bitir
+        eger (b < 0x20 || b == 0x7F) basla emit_codepoint(b); don; bitir
+        eger (u8_need == 0) basla
+            eger (b < 0x80) basla
+                emit_codepoint(b);
+            bitir yoksa eger ((b & 0xE0) == 0xC0) basla u8_cp = b & 0x1F; u8_need = 1; bitir
+            yoksa eger ((b & 0xF0) == 0xE0) basla u8_cp = b & 0x0F; u8_need = 2; bitir
+            yoksa eger ((b & 0xF8) == 0xF0) basla u8_cp = b & 0x07; u8_need = 3; bitir
+            yoksa emit_codepoint('?');
+        bitir yoksa basla
+            eger ((b & 0xC0) != 0x80) basla u8_need = 0; emit_codepoint('?'); don; bitir
+            u8_cp = (u8_cp << 6) | (b & 0x3F);
+            u8_need--;
+            eger (u8_need == 0) emit_codepoint(u8_cp);
+        bitir
+        don;
+    bitir
+    eger (parse_state == 1) basla
+        eger (b == '[') basla csi_baslat(2); bitir
+        yoksa eger (b == ']') basla parse_state = 3; osc_len = 0; bitir
+        yoksa eger (b == 'P') basla parse_state = 5; bitir
+        yoksa eger (b == '(' || b == ')' || b == '*' || b == '+' || b == '-' || b == '/' || b == '#') basla parse_state = 7; bitir
+        yoksa eger (b == '7') basla saved_row = cur_row; saved_col = cur_col; parse_state = 0; bitir
+        yoksa eger (b == '8') basla cur_row = saved_row; cur_col = saved_col; wrap_pending = 0; parse_state = 0; bitir
+        yoksa eger (b == 'M') basla
+            eger (cur_row == scroll_top) scroll_down(scroll_top, scroll_bottom, 1);
+            yoksa eger (cur_row > 0) cur_row--;
+            parse_state = 0;
+        bitir
+        yoksa eger (b == 'D') basla newline_down(); parse_state = 0; bitir
+        yoksa eger (b == 'E') basla cur_col = 0; newline_down(); parse_state = 0; bitir
+        yoksa eger (b == 'c') basla
+            cur_fg = DEFAULT_FG; cur_bg = DEFAULT_BG; cur_attr = 0;
+            cursor_visible = 1; ekran_temizle(); parse_state = 0;
+        bitir
+        yoksa parse_state = 0;
+        don;
+    bitir
+    eger (parse_state == 2) basla
+        eger (b >= '0' && b <= '9') basla
+            csi_cur = csi_cur * 10 + (b - '0');
+            eger (csi_cur > 65535) csi_cur = 65535;
+            csi_have = 1;
+        bitir yoksa eger (b == ';') basla
+            eger (csi_nparams < 16) csi_params[csi_nparams++] = csi_have ? csi_cur : 0;
+            csi_cur = 0; csi_have = 0;
+        bitir yoksa eger (b == '?' || b == '>' || b == '<' || b == '=') basla
+            eger (csi_nparams == 0 && !csi_have && csi_private == 0) csi_private = b;
+            yoksa parse_state = 0;
+        bitir yoksa eger (b >= 0x20 && b <= 0x2F) basla
+            csi_inter = b;
+        bitir yoksa eger (b >= 0x40 && b <= 0x7E) basla
+            eger (csi_have || csi_nparams > 0) basla
+                eger (csi_nparams < 16) csi_params[csi_nparams++] = csi_have ? csi_cur : 0;
+            bitir
+            csi_execute(b);
+            parse_state = 0;
+        bitir yoksa basla
+            parse_state = 0;
+        bitir
+        don;
+    bitir
+    eger (parse_state == 3) basla
+        eger (b == 0x07) basla osc_finish(); parse_state = 0; don; bitir
+        eger (b == 0x1B) basla parse_state = 4; don; bitir
+        eger (osc_len < (tamsayi)buyukluk(osc_buf) - 1) osc_buf[osc_len++] = (karakter)b;
+        don;
+    bitir
+    eger (parse_state == 4) basla
+        eger (b == '\\') basla osc_finish(); parse_state = 0; bitir
+        yoksa parse_state = 0;
+        don;
+    bitir
+    eger (parse_state == 5) basla
+        eger (b == 0x1B) parse_state = 6;
+        don;
+    bitir
+    eger (parse_state == 6) basla
+        eger (b == '\\') parse_state = 0;
+        yoksa eger (b != 0x1B) parse_state = 5;
+        don;
+    bitir
+    eger (parse_state == 7) basla
+        parse_state = 0;
+        don;
+    bitir
+bitir
+
+/* ---- cizim ---- */
+
+statik bosluk render_cell(tamsayi r, tamsayi c) basla
+    Cell* p = cell_at(r, c);
+    uint32_t fg = p->fg;
+    uint32_t bg = p->bg;
+    eger ((p->attr & ATTR_REVERSE) != 0) basla
+        uint32_t t = fg; fg = bg; bg = t;
+    bitir
+    eger ((p->attr & ATTR_DIM) != 0) basla
+        uint32_t rr = ((fg >> 16) & 0xFF) * 3 / 5;
+        uint32_t gg = ((fg >> 8) & 0xFF) * 3 / 5;
+        uint32_t bb = (fg & 0xFF) * 3 / 5;
+        fg = 0xFF000000u | (rr << 16) | (gg << 8) | bb;
+    bitir
+    tamsayi is_cursor = cursor_visible && r == cur_row && c == cur_col;
+    uint32_t fg_hw = fb_color(fg);
+    uint32_t bg_hw = fb_color(bg);
+    eger (is_cursor) basla
+        uint32_t t = fg_hw; fg_hw = bg_hw; bg_hw = t;
+    bitir
+
+    uint32_t x0 = KENAR_X + (uint32_t)c * CELL_W;
+    uint32_t y0 = KENAR_Y + (uint32_t)r * CELL_H;
+    eger (x0 + CELL_W > fb_w || y0 + CELL_H > fb_h) don;
+
+    icin (uint32_t dy = 0; dy < CELL_H; dy++) basla
+        piksel_satir_doldur(y0 + dy, x0, CELL_W, bg_hw);
+    bitir
+
+    uint32_t ch = p->ch;
+    eger (ch >= 32 && ch <= 127) basla
+        sabit uint8_t* g = font8x8[ch - 32];
+        icin (uint32_t gr = 0; gr < 8; gr++) basla
+            uint8_t bitler = g[gr];
+            icin (uint32_t gc = 0; gc < 8; gc++) basla
+                eger ((bitler & (1u << gc)) != 0) basla
+                    icin (uint32_t sy = 0; sy < OLCEK; sy++) basla
+                        icin (uint32_t sx = 0; sx < OLCEK; sx++) basla
+                            piksel(x0 + gc * OLCEK + sx, y0 + gr * OLCEK + sy, fg_hw);
+                        bitir
+                    bitir
+                bitir
+            bitir
+        bitir
+    bitir
+    eger ((p->attr & ATTR_UNDERLINE) != 0) basla
+        icin (uint32_t dy = CELL_H - OLCEK; dy < CELL_H; dy++) basla
+            piksel_satir_doldur(y0 + dy, x0, GLYPH_W, fg_hw);
+        bitir
+    bitir
+bitir
+
+void grafik_ciz(bosluk) basla
+    eger (!grafik_hazir || !fb_ptr) don;
+    icin (tamsayi r = 0; r < g_rows; r++) basla
+        icin (tamsayi c = 0; c < g_cols; c++) render_cell(r, c);
+    bitir
+    ekran_yenile();
+bitir
+
+statik bosluk pati_renk_uygula(uint8_t vga_renk) basla
+    tamsayi fg_idx = vga_ansi[vga_renk & 0x0Fu];
+    tamsayi bg_idx = vga_ansi[(vga_renk >> 4) & 0x0Fu];
+    cur_fg = palette[fg_idx];
+    cur_bg = ((vga_renk >> 4) & 0x0Fu) == 0 ? DEFAULT_BG : palette[bg_idx];
+bitir
+
+void grafik_tus_isle(uint8_t bayt) basla
+    feed_byte(bayt);
+bitir
+
+void grafik_yaz_metin(sabit karakter* metin, uint8_t vga_renk) basla
+    eger (!grafik_hazir || metin == BOS) don;
+    pati_renk_uygula(vga_renk);
+    boyut i = 0;
+    sirada (metin[i] != '\0') basla
+        feed_byte((uint8_t)metin[i]);
+        i++;
+    bitir
+    grafik_ciz();
+bitir
+
+statik uint64_t mb_info_addr = 0;
+
+void grafik_multiboot_ayarla(uint64_t mb_addr) basla
+    mb_info_addr = mb_addr;
+bitir
+
+int mb_fb_baslat(uint64_t mb_addr, uint32_t** tampon, uint32_t* gen, uint32_t* yuk, uint32_t* pitch, uint32_t* bpp_out);
+
+void grafik_baslat(bosluk) basla
+    grafik_hazir = 0;
+    fb_ptr = BOS;
+
+    uint32_t* mb_tampon = BOS;
+    uint32_t mb_gen = 0;
+    uint32_t mb_yuk = 0;
+    uint32_t mb_pitch = 0;
+    uint32_t mb_bpp = 32;
+    tamsayi mb_ok = mb_fb_baslat(mb_info_addr, &mb_tampon, &mb_gen, &mb_yuk, &mb_pitch, &mb_bpp);
+
+    eger (mb_ok) basla
+        fb_ptr = (uint8_t*)mb_tampon;
+        fb_w = mb_gen;
+        fb_h = mb_yuk;
+        fb_pitch = mb_pitch;
+        fb_bpp = mb_bpp;
+        fb_sayfa_esle((uint64_t)(uintptr_t)fb_ptr);
+        fb_sayfa_esle((uint64_t)(uintptr_t)fb_ptr + 0x200000ULL);
+    bitir yoksa basla
+        eger (!ramfb_baslat()) don;
+
+        fb_ptr = (uint8_t*)ramfb_tampon();
+        eger (fb_ptr == BOS) don;
+
+        fb_w = RAMFB_GENISLIK;
+        fb_h = RAMFB_YUKSEKLIK;
+        fb_pitch = RAMFB_STRIDE;
+        fb_bpp = 32;
+    bitir
+
+    g_cols = (tamsayi)((fb_w - 2 * KENAR_X) / CELL_W);
+    g_rows = (tamsayi)((fb_h - KENAR_Y - 40) / CELL_H);
+    eger (g_cols < 20) g_cols = 20;
+    eger (g_cols > MAX_COLS) g_cols = MAX_COLS;
+    eger (g_rows < 10) g_rows = 10;
+    eger (g_rows > MAX_ROWS) g_rows = MAX_ROWS;
+
+    cur_fg = DEFAULT_FG;
+    cur_bg = DEFAULT_BG;
+    cur_attr = 0;
+    cur_row = 0;
+    cur_col = 0;
+    saved_row = 0;
+    saved_col = 0;
+    wrap_pending = 0;
+    cursor_visible = 1;
+    parse_state = 0;
+    osc_len = 0;
+    u8_cp = 0;
+    u8_need = 0;
+
+    uint32_t bg = fb_color(DEFAULT_BG);
+    icin (uint32_t y = 0; y < fb_h; y++) basla
+        piksel_satir_doldur(y, 0, fb_w, bg);
+    bitir
+    ust_bar_ciz();
+    ust_baslik_yaz("Altay");
+
+    ekran_temizle();
+    grafik_hazir = 1;
+    grafik_ciz();
+bitir
+
+int grafik_aktif_mi(bosluk) basla
+    don grafik_hazir;
+bitir

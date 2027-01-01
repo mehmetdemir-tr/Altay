@@ -10,6 +10,8 @@ dahilet "pmm.h"
 dahilet "syscall.h"
 dahilet "pit.h"
 dahilet "surec.h"
+dahilet "ramfb.h"
+dahilet "grafik.h"
 
 turtanimi bosluk (*ProgramGiris)(bosluk);
 
@@ -26,6 +28,14 @@ bosluk ana_fonksiyon(uint64_t multiboot_bilgi_adresi) basla
     uint8_t durum_renk  = vga_renk_olustur(RENK_ACIK_TURKUAZ, RENK_SIYAH);
     uint8_t bilgi_renk  = vga_renk_olustur(RENK_BEYAZ, RENK_SIYAH);
     uint8_t hata_renk   = vga_renk_olustur(RENK_ACIK_KIRMIZI, RENK_SIYAH);
+
+    grafik_multiboot_ayarla(multiboot_bilgi_adresi);
+    grafik_baslat();
+    eger (grafik_aktif_mi()) basla
+        yazdirk("[ OK ] Grafik aktif.\n", durum_renk);
+    bitir yoksa basla
+        yazdirk("[ !! ] Grafik bulunamadi.\n", hata_renk);
+    bitir
 
     yazdirk("Altay 0.01\n", baslik_renk);
 
@@ -85,21 +95,22 @@ bosluk ana_fonksiyon(uint64_t multiboot_bilgi_adresi) basla
         bitir
     bitir
 
-    sys_yazdir("[ OK ] int 0x80 syscall gate\n", durum_renk);
+    yazdirk("[ OK ] int 0x80 syscall gate\n", durum_renk);
 
-    int64_t fd = sys_ac(CONFIG_INIT_PATH);
-    eger (fd >= 0) basla
+    vfs_dugum_t* init_oku = vfs_yol_coz(CONFIG_INIT_PATH);
+    eger (init_oku != BOS) basla
         karakter tampon[64];
-        int64_t n = sys_oku(fd, tampon, buyukluk(tampon) - 1);
-        eger (n > 0) basla
+        vfs_ac(init_oku);
+        boyut n = vfs_oku(init_oku, 0, buyukluk(tampon) - 1, tampon);
+        eger ((int64_t)n > 0) basla
             tampon[n] = '\0';
-            sys_yazdir("[ OK ] syscall okuma: ", durum_renk);
-            sys_yazdir(tampon, bilgi_renk);
-            sys_yazdir("\n", bilgi_renk);
+            yazdirk("[ OK ] syscall okuma: ", durum_renk);
+            yazdirk(tampon, bilgi_renk);
+            yazdirk("\n", bilgi_renk);
         bitir
-        sys_kapat(fd);
+        vfs_kapat(init_oku);
     bitir yoksa basla
-        sys_yazdir("[ OK ] syscall: VFS bos (TAR yok / AltayFS bagli degil)\n", bilgi_renk);
+        yazdirk("[ OK ] syscall: VFS bos (TAR yok / AltayFS bagli degil)\n", bilgi_renk);
     bitir
 
     sirada (1) basla

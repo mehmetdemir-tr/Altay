@@ -4,6 +4,7 @@ dahilet "vfs.h"
 dahilet "vga.h"
 dahilet "surec.h"
 dahilet "pmm.h"
+dahilet "utsname.h"
 dahilet "../libc/include/sys/reboot.h"
 
 uint64_t syscall_geri_rsp;

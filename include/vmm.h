@@ -14,4 +14,5 @@ void vmm_adres_alani_yok_et(uint64_t* pml4);
 void vmm_cr3_yukle(uint64_t pml4_fiziksel);
 uint64_t vmm_mevcut_cr3(void);
 
+
 #endif

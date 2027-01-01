@@ -1,0 +1,176 @@
+dahilet <stdint.h>
+dahilet <stddef.h>
+dahilet "ramfb.h"
+
+/*
+ * QEMU x86 fw_cfg IO-port uzerinden ramfb kurulumu.
+ * Selector: 0x510 (16-bit), DMA adres: 0x514 (32-bit BE, yuksek sonra dusuk).
+ */
+
+tanimla FW_CFG_SEL  0x510
+tanimla FW_CFG_DMA  0x514
+tanimla FWCFG_DOSYA_DIZINI 0x0019u
+
+tanimla DMA_HATA 0x0001u
+tanimla DMA_OKU  0x0002u
+tanimla DMA_YAZ  0x0010u
+tanimla DMA_SEC  0x0008u
+
+tanimla FOURCC_XRGB8888 0x34325258u
+
+statik uint8_t dma_tanimlayici[16] __attribute__((aligned(16)));
+statik uint8_t ramfb_ayari[28] __attribute__((aligned(16)));
+statik uint8_t dosya_dizini[8192] __attribute__((aligned(16)));
+statik tamsayi ramfb_hazir = 0;
+
+statik satirici bosluk outw16(uint16_t port, uint16_t val) basla
+    __asm__ degisken("outw %0, %1" : : "a"(val), "Nd"(port));
+bitir
+
+statik satirici bosluk outl32(uint16_t port, uint32_t val) basla
+    __asm__ degisken("outl %0, %1" : : "a"(val), "Nd"(port));
+bitir
+
+statik satirici uint32_t bswap32(uint32_t v) basla
+    don ((v & 0x000000FFu) << 24) |
+         ((v & 0x0000FF00u) << 8)  |
+         ((v & 0x00FF0000u) >> 8)  |
+         ((v & 0xFF000000u) >> 24);
+bitir
+
+statik bosluk be16_yaz(uint8_t* p, uint16_t v) basla
+    p[0] = (uint8_t)(v >> 8);
+    p[1] = (uint8_t)(v & 0xFFu);
+bitir
+
+statik bosluk be32_yaz(uint8_t* p, uint32_t v) basla
+    p[0] = (uint8_t)(v >> 24);
+    p[1] = (uint8_t)((v >> 16) & 0xFFu);
+    p[2] = (uint8_t)((v >> 8) & 0xFFu);
+    p[3] = (uint8_t)(v & 0xFFu);
+bitir
+
+statik bosluk be64_yaz(uint8_t* p, uint64_t v) basla
+    be32_yaz(p, (uint32_t)(v >> 32));
+    be32_yaz(p + 4, (uint32_t)(v & 0xFFFFFFFFu));
+bitir
+
+statik uint16_t be16_oku(sabit uint8_t* p) basla
+    don (uint16_t)(((uint16_t)p[0] << 8) | (uint16_t)p[1]);
+bitir
+
+statik uint32_t be32_oku(sabit uint8_t* p) basla
+    don ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
+           ((uint32_t)p[2] << 8) | (uint32_t)p[3];
+bitir
+
+statik satirici bosluk dbg(char c) basla
+    __asm__ degisken("outb %0, $0xE9" : : "a"(c));
+bitir
+statik bosluk dbg_s(sabit karakter* s) basla
+    sirada (*s) basla dbg(*s); s++; bitir
+    dbg('\n');
+bitir
+statik bosluk dbg_hex(uint32_t v) basla
+    sabit karakter* h = "0123456789ABCDEF";
+    dbg('0'); dbg('x');
+    icin (tamsayi i = 7; i >= 0; i--) dbg(h[(v >> (i * 4)) & 0xFu]);
+    dbg('\n');
+bitir
+
+statik tamsayi fwcfg_dma(uint32_t kontrol, uint16_t secici,
+                         uint32_t uzunluk, uint64_t adres) basla
+    be32_yaz(dma_tanimlayici + 0, kontrol | (uint32_t)DMA_SEC | ((uint32_t)secici << 16));
+    be32_yaz(dma_tanimlayici + 4, uzunluk);
+    be64_yaz(dma_tanimlayici + 8, adres);
+
+    uint64_t dma_adres = (uint64_t)(uintptr_t)dma_tanimlayici;
+    /* fw_cfg DMA portu: once yuksek 32-bit, sonra dusuk 32-bit (BE). Yazma tetikler. */
+    outl32(FW_CFG_DMA, bswap32((uint32_t)(dma_adres >> 32)));
+    outl32(FW_CFG_DMA + 4, bswap32((uint32_t)(dma_adres & 0xFFFFFFFFu)));
+
+    __asm__ degisken("" ::: "memory");
+
+    uint32_t sonuc = be32_oku(dma_tanimlayici);
+    eger ((sonuc & DMA_HATA) != 0) don -1;
+    don 0;
+bitir
+
+statik tamsayi isim_esit_mi(sabit uint8_t* isim, sabit karakter* hedef) basla
+    tamsayi i = 0;
+    sirada (hedef[i] != '\0') basla
+        eger (isim[i] != (uint8_t)hedef[i]) don 0;
+        i++;
+    bitir
+    don (isim[i] == 0);
+bitir
+
+statik uint16_t ramfb_secici_bul(bosluk) basla
+    uint8_t sayi_tamponu[4] __attribute__((aligned(16)));
+    dbg_s("ramfb: dir oku");
+    eger (fwcfg_dma(DMA_OKU, FWCFG_DOSYA_DIZINI, 4, (uint64_t)(uintptr_t)sayi_tamponu) != 0) basla
+        dbg_s("ramfb: dir sayi DMA hata");
+        don 0;
+    bitir
+
+    uint32_t adet = be32_oku(sayi_tamponu);
+    dbg_s("ramfb: adet");
+    dbg_hex(adet);
+    eger (adet == 0 || adet > 127) don 0;
+
+    uint32_t toplam = 4 + adet * 64;
+    eger (toplam > buyukluk(dosya_dizini)) don 0;
+    eger (fwcfg_dma(DMA_OKU, FWCFG_DOSYA_DIZINI, toplam, (uint64_t)(uintptr_t)dosya_dizini) != 0) basla
+        dbg_s("ramfb: dir DMA hata");
+        don 0;
+    bitir
+
+    icin (uint32_t i = 0; i < adet; i++) basla
+        uint8_t* girdi = dosya_dizini + 4 + i * 64;
+        eger (isim_esit_mi(girdi + 8, "etc/ramfb")) basla
+        dbg_s("ramfb: bulundu secici");
+        dbg_hex(be16_oku(girdi + 4));
+        don be16_oku(girdi + 4);
+        bitir
+    bitir
+    dbg_s("ramfb: yok");
+    don 0;
+bitir
+
+int ramfb_baslat(bosluk) basla
+    ramfb_hazir = 0;
+    dbg_s("ramfb: baslat");
+
+    uint16_t secici = ramfb_secici_bul();
+    eger (secici == 0) basla
+        dbg_s("ramfb: secici yok");
+        don 0;
+    bitir
+
+    be64_yaz(ramfb_ayari + 0, RAMFB_ADRES);
+    be32_yaz(ramfb_ayari + 8, FOURCC_XRGB8888);
+    be32_yaz(ramfb_ayari + 12, 0);
+    be32_yaz(ramfb_ayari + 16, RAMFB_GENISLIK);
+    be32_yaz(ramfb_ayari + 20, RAMFB_YUKSEKLIK);
+    be32_yaz(ramfb_ayari + 24, RAMFB_STRIDE);
+
+    dbg_s("ramfb: config yaz");
+    tamsayi rc = fwcfg_dma(DMA_YAZ, secici, 28, (uint64_t)(uintptr_t)ramfb_ayari);
+    eger (rc != 0) basla
+        dbg_s("ramfb: config DMA hata");
+        don 0;
+    bitir
+
+    ramfb_hazir = 1;
+    dbg_s("ramfb: hazir");
+    don 1;
+bitir
+
+uint32_t* ramfb_tampon(bosluk) basla
+    eger (!ramfb_hazir) don BOS;
+    don (uint32_t*)(uintptr_t)RAMFB_ADRES;
+bitir
+
+uint32_t ramfb_aktif_mi(bosluk) basla
+    don (uint32_t)ramfb_hazir;
+bitir

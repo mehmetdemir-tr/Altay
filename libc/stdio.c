@@ -175,6 +175,7 @@ int printf(const char* fmt, ...) {
 }
 
 #include "syscall.h"
+#include "utsname.h"
 
 int uname(struct utsname *buf)
 {

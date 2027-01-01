@@ -136,7 +136,11 @@ $(ISO): $(KERNEL) $(if $(filter y,$(CONFIG_INITRD)),$(INITRD)) include/altay_con
 	rm -f $(ISO_DIR)/boot/initrd.tar
 	echo 'set timeout=$(CONFIG_GRUB_TIMEOUT)' > $(ISO_DIR)/boot/grub/grub.cfg
 	echo 'set default=0' >> $(ISO_DIR)/boot/grub/grub.cfg
+	echo 'insmod all_video' >> $(ISO_DIR)/boot/grub/grub.cfg
+	echo 'set gfxmode=1024x768x32,800x600x32,640x480x32,auto' >> $(ISO_DIR)/boot/grub/grub.cfg
+	echo 'set gfxpayload=1024x768x32,800x600x32,640x480x32,auto' >> $(ISO_DIR)/boot/grub/grub.cfg
 	echo 'menuentry "Altay" {' >> $(ISO_DIR)/boot/grub/grub.cfg
+	echo '    set gfxpayload=1024x768x32,800x600x32,640x480x32,auto' >> $(ISO_DIR)/boot/grub/grub.cfg
 	echo '    multiboot /boot/altay.bin' >> $(ISO_DIR)/boot/grub/grub.cfg
 ifeq ($(CONFIG_INITRD),y)
 	cp $(INITRD) $(ISO_DIR)/boot/initrd.tar

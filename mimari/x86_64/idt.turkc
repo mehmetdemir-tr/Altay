@@ -28,6 +28,8 @@ dis bosluk isr24(bosluk); dis bosluk isr25(bosluk); dis bosluk isr26(bosluk); di
 dis bosluk isr28(bosluk); dis bosluk isr29(bosluk); dis bosluk isr30(bosluk); dis bosluk isr31(bosluk);
 dis bosluk irq0_giris(bosluk);
 dis bosluk irq1_giris(bosluk);
+dis bosluk irq7_giris(bosluk);
+dis bosluk irq15_giris(bosluk);
 
 statik sabit karakter* istisna_mesajlari[32] = basla
     "Divide By Zero (#DE)",
@@ -122,6 +124,8 @@ bosluk idt_baslat(bosluk) basla
 
     idt_kapi_ayarla(32, (bosluk*)irq0_giris, 0x8E);
     idt_kapi_ayarla(33, (bosluk*)irq1_giris, 0x8E);
+    idt_kapi_ayarla(39, (bosluk*)irq7_giris, 0x8E);   // Spurious IRQ7
+    idt_kapi_ayarla(47, (bosluk*)irq15_giris, 0x8E);  // Spurious IRQ15
     
     __asm__ degisken ("lidt %0" : : "m"(idtp));
 
@@ -139,6 +143,18 @@ bosluk istisna_isleyici(yapi kesme_cercevesi* cerceve) basla
 
     eger ((cerceve->cs & 3) == 3 || (cerceve->rip >= 0x400000ULL && cerceve->rip < 0x800000ULL)) basla
         uint8_t kirmizi = vga_renk_olustur(RENK_ACIK_KIRMIZI, RENK_SIYAH);
+        yazdirk("\n[USER FAULT] ", kirmizi);
+        eger (cerceve->kesme_no < 32) basla
+            yazdirk(istisna_mesajlari[cerceve->kesme_no], kirmizi);
+        bitir
+        yazdirk(" err=", kirmizi); panik_hex_yaz(cerceve->hata_kodu, kirmizi);
+        yazdirk(" rip=", kirmizi); panik_hex_yaz(cerceve->rip, kirmizi);
+        yazdirk(" rsp=", kirmizi); panik_hex_yaz(cerceve->rsp, kirmizi);
+        eger (cerceve->kesme_no == 14) basla
+            uint64_t cr2;
+            __asm__ degisken ("mov %%cr2, %0" : "=r"(cr2));
+            yazdirk(" cr2=", kirmizi); panik_hex_yaz(cr2, kirmizi);
+        bitir
         yazdirk("\ninit gone to hawaii\n", kirmizi);
         sys_cikis_atla((uint64_t)-1);
     bitir
